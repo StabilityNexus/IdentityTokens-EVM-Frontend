@@ -2,8 +2,8 @@
 
 import React, { useState } from "react";
 import { Wallet, Copy, Check, ExternalLink, LogOut, Globe } from "lucide-react";
-import { useChainModal, useConnectModal } from "@rainbow-me/rainbowkit";
-import { useAccount, useDisconnect } from "wagmi";
+import { useSwitchChain } from "wagmi";
+import { useWalletLink } from "@stability-nexus/walletlink";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,6 +14,7 @@ import {
 import { getEtherscanAddressUrl } from "@/lib/errors";
 import { TOUR_TARGETS } from "@/lib/tour";
 import { truncateAddress } from "@/lib/helpers";
+import { useConnectModal } from "@/hooks/useConnectModal";
 
 const TRIGGER_CLASSES =
   "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white/60 transition-all duration-200 hover:bg-white/5 hover:text-white focus:outline-none sm:h-10 sm:w-10";
@@ -22,12 +23,10 @@ const ITEM_CLASSES =
   "cursor-pointer gap-2.5 rounded-lg px-2.5 py-2 text-sm text-gray-200 transition-colors hover:bg-white/10 hover:text-white focus:bg-white/10 focus:text-white";
 
 export function WalletCenter() {
-  const { address, isConnected } = useAccount();
-  const [copied, setCopied] = useState(false);
-
+  const { address, isConnected, chain, disconnect } = useWalletLink();
+  const { chains, switchChain } = useSwitchChain();
   const { openConnectModal } = useConnectModal();
-  const { openChainModal } = useChainModal();
-  const { disconnect, disconnectAsync } = useDisconnect();
+  const [copied, setCopied] = useState(false);
 
   const handleCopyAddress = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -37,25 +36,18 @@ export function WalletCenter() {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // Fully await the disconnect so wagmi and RainbowKit state clears before the
-  // connect modal reopens.
-  const handleSwitchWallet = async () => {
-    try {
-      await disconnectAsync();
-    } catch {
-      disconnect();
-    }
-
-    setTimeout(() => {
-      openConnectModal?.();
-    }, 150);
+  // WalletLink clears its own connection state on disconnect, so the picker can
+  // open straight away.
+  const handleSwitchWallet = () => {
+    disconnect();
+    openConnectModal();
   };
 
   if (!isConnected) {
     return (
       <button
         type="button"
-        onClick={() => openConnectModal?.()}
+        onClick={openConnectModal}
         className={TRIGGER_CLASSES}
         data-tour={TOUR_TARGETS.walletCenter}
         aria-label="Connect wallet"
@@ -115,13 +107,22 @@ export function WalletCenter() {
           <span>Switch Wallet</span>
         </DropdownMenuItem>
 
-        <DropdownMenuItem
-          onClick={() => openChainModal?.()}
-          className={ITEM_CLASSES}
-        >
-          <Globe className="h-4 w-4 text-gray-400" />
-          <span>Switch Network</span>
-        </DropdownMenuItem>
+        <DropdownMenuSeparator className="my-1.5 bg-white/10" />
+
+        <p className="px-2.5 py-1 text-[11px] text-gray-500">Switch Network</p>
+        {chains.map((candidate) => (
+          <DropdownMenuItem
+            key={candidate.id}
+            onClick={() => switchChain({ chainId: candidate.id })}
+            className={ITEM_CLASSES}
+          >
+            <Globe className="h-4 w-4 text-gray-400" />
+            <span>{candidate.name}</span>
+            {chain?.id === candidate.id && (
+              <Check className="ml-auto h-4 w-4 text-brand-green" />
+            )}
+          </DropdownMenuItem>
+        ))}
 
         {address && (
           <DropdownMenuItem

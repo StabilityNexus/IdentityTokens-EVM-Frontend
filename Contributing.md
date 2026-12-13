@@ -2,7 +2,7 @@
 
 Welcome to the DIT frontend project 🚀
 
-This repository is a **Next.js 16 + React 19 + Wagmi + RainbowKit** Web3 application.
+This repository is a **Next.js 16 + React 19 + Wagmi + WalletLink** Web3 application.
 
 Please follow this complete contribution guide from start to final PR merge.
 
@@ -204,9 +204,8 @@ Stack includes:
 
 - Wagmi
 - Viem
-- RainbowKit
+- WalletLink
 - MetaMask SDK
-- WalletConnect
 - React Query
 
 Ensure:
@@ -239,7 +238,7 @@ git commit -m "feat: short clear description"
 
 Examples:
 
-- feat: add rainbowkit wallet modal
+- feat: add walletlink wallet modal
 - fix: resolve layout shift issue
 - refactor: move web3 logic to hooks
 - style: improve button hover states

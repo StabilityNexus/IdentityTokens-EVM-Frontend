@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useConnectModal } from "@rainbow-me/rainbowkit";
+import { useConnectModal } from "@/hooks/useConnectModal";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
 import { useTypewriter } from "@/hooks/useTypewriter";
 import { HERO_WORDS } from "@/lib/constants";

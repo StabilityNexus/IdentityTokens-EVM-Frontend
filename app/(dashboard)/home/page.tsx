@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useConnectModal } from "@rainbow-me/rainbowkit";
+import { useConnectModal } from "@/hooks/useConnectModal";
 import Metrics from "@/components/dashboard/Metrics";
 import { TokenList } from "@/components/dashboard/TokenList";
 import { AttestersModal } from "@/components/attestations/AttestersModal";

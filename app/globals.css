@@ -440,3 +440,19 @@
 .dit-tour-popover .driver-popover-arrow-side-bottom {
   border-bottom-color: var(--color-landing-bg);
 }
+
+
+/* Keep the WalletLink picker dark (matches the previous wallet modal theme). */
+.wl-overlay,
+.wl-modal {
+  --walletlink-surface: #18181b;
+  --walletlink-fg: #fafafa;
+  --walletlink-muted: #a1a1aa;
+  --walletlink-border: #27272a;
+  --walletlink-hover: #27272a;
+  --walletlink-overlay: rgba(0, 0, 0, 0.6);
+  --walletlink-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --walletlink-avatar-bg: #27272a;
+  --walletlink-avatar-line: #27272a;
+  --walletlink-avatar-fg: #a1a1aa;
+}

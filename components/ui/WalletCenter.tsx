@@ -23,7 +23,8 @@ const ITEM_CLASSES =
   "cursor-pointer gap-2.5 rounded-lg px-2.5 py-2 text-sm text-gray-200 transition-colors hover:bg-white/10 hover:text-white focus:bg-white/10 focus:text-white";
 
 export function WalletCenter() {
-  const { address, isConnected, chain, disconnect } = useWalletLink();
+  const { address, isConnected, chain, disconnect, disconnectAsync } =
+    useWalletLink();
   const { chains, switchChain } = useSwitchChain();
   const { openConnectModal } = useConnectModal();
   const [copied, setCopied] = useState(false);
@@ -36,10 +37,9 @@ export function WalletCenter() {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // WalletLink clears its own connection state on disconnect, so the picker can
-  // open straight away.
-  const handleSwitchWallet = () => {
-    disconnect();
+  // Disconnect first, then open the picker once the wallet is actually cleared.
+  const handleSwitchWallet = async () => {
+    await disconnectAsync();
     openConnectModal();
   };
 

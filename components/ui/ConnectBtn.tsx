@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { motion } from "framer-motion";
 import { Check, Copy, ExternalLink, Globe, LogOut } from "lucide-react";
-import { useBalance, useSwitchChain } from "wagmi";
+import { useBalance, useEnsName, useSwitchChain } from "wagmi";
 import { useWalletLink } from "@stability-nexus/walletlink";
 import { CONNECT_BTN_LABEL } from "@/lib/constants";
 import { getEtherscanAddressUrl } from "@/lib/errors";
@@ -35,6 +35,11 @@ function ConnectBtn() {
     address,
     query: { enabled: !!address },
   });
+  const { data: ensName } = useEnsName({
+    address,
+    chainId: 1,
+    query: { enabled: !!address },
+  });
   const [copied, setCopied] = useState(false);
 
   if (!isConnected) {
@@ -53,14 +58,32 @@ function ConnectBtn() {
   // `chain` is undefined when the wallet sits on a chain this app did not configure.
   if (!chain) {
     return (
-      <motion.button
-        onClick={() => chains[0] && switchChain({ chainId: chains[0].id })}
-        whileHover={{ scale: 1.035 }}
-        whileTap={{ scale: 0.98 }}
-        className="rounded-xl bg-red-500 px-4 py-2 font-bold text-white shadow-md transition-shadow duration-200 hover:shadow-red-300/40 dark:bg-red-500 dark:text-white"
-      >
-        {CONNECT_BTN_LABEL.wrongNetwork}
-      </motion.button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <motion.button
+            whileHover={{ scale: 1.035 }}
+            whileTap={{ scale: 0.98 }}
+            className="rounded-xl bg-red-500 px-4 py-2 font-bold text-white shadow-md transition-shadow duration-200 hover:shadow-red-300/40 dark:bg-red-500 dark:text-white"
+          >
+            {CONNECT_BTN_LABEL.wrongNetwork}
+          </motion.button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="w-48 border border-white/10 bg-[#18191d] p-2 font-utsaha shadow-2xl"
+        >
+          {chains.map((candidate) => (
+            <DropdownMenuItem
+              key={candidate.id}
+              onClick={() => switchChain({ chainId: candidate.id })}
+              className={ITEM_CLASSES}
+            >
+              <Globe className="h-4 w-4 text-gray-400" />
+              <span>{candidate.name}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
     );
   }
 
@@ -152,7 +175,7 @@ function ConnectBtn() {
               </span>
             )}
             <span className="px-3 py-2 text-zinc-800 dark:text-white">
-              {address ? truncateAddress(address) : "Connected"}
+              {ensName ?? (address ? truncateAddress(address) : "Connected")}
             </span>
             <span className="pr-2 text-black opacity-70 dark:text-white">
               ▾

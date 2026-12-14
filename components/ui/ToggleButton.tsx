@@ -63,9 +63,10 @@ function ToggleButton() {
   return (
     <>
       <motion.button
+        type="button"
         onClick={toggleTheme}
-        className="relative z-50 flex h-9 w-9 items-center justify-center rounded-full border border-gray-300 bg-white transition-all hover:bg-gray-50 md:h-10 md:w-10 dark:border-gray-600 dark:bg-gray-800 dark:hover:bg-gray-700"
-        aria-label="Toggle theme"
+        className="relative z-50 flex h-9 w-9 items-center justify-center overflow-visible rounded-full border border-gray-300 bg-white transition-all hover:bg-gray-50 md:h-10 md:w-10 dark:border-gray-600 dark:bg-gray-800 dark:hover:bg-gray-700"
+        aria-label={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
         whileHover={{ scale: 1.1 }}
         whileTap={{ scale: 0.8 }}
       >
@@ -73,10 +74,11 @@ function ToggleButton() {
           {!mounted ? null : isDarkMode ? (
             <motion.svg
               key="sun"
-              className="h-5 w-5 text-yellow-500"
+              className="h-[22px] w-[22px] shrink-0 overflow-visible text-yellow-500"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
+              aria-hidden="true"
               initial={{ opacity: 0, rotate: -90 }}
               animate={{ opacity: 1, rotate: 0 }}
               exit={{ opacity: 0, rotate: 90 }}
@@ -92,21 +94,17 @@ function ToggleButton() {
           ) : (
             <motion.svg
               key="moon"
-              className="h-5 w-5 text-gray-700"
-              fill="none"
-              stroke="currentColor"
+              className="h-[22px] w-[22px] shrink-0 overflow-visible text-gray-700"
+              fill="currentColor"
               viewBox="0 0 24 24"
+              aria-hidden="true"
               initial={{ opacity: 0, rotate: 90 }}
               animate={{ opacity: 1, rotate: 0 }}
               exit={{ opacity: 0, rotate: -90 }}
               transition={{ duration: 0.2 }}
             >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 008.354-5.646z"
-              />
+              {/* Closed crescent, so the moon stays complete at the navbar size. */}
+              <path d="M20.7 15.1A8.8 8.8 0 0 1 8.9 3.3 9.2 9.2 0 1 0 20.7 15.1Z" />
             </motion.svg>
           )}
         </AnimatePresence>

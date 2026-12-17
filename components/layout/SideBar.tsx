@@ -85,7 +85,7 @@ export function DashboardSidebar() {
         type="button"
         aria-expanded={isMobileOpen}
         aria-label="Toggle mobile menu"
-        className="fixed top-5 left-5 z-40 flex items-center justify-center text-white lg:hidden"
+        className="fixed top-0 left-5 z-40 flex h-[72px] items-center justify-center text-white lg:hidden"
         onClick={() => setIsMobileOpen((prev) => !prev)}
       >
         <FiMenu size={24} />

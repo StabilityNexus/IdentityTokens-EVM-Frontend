@@ -1,18 +1,27 @@
 import { truncateAddress } from "./helpers";
-import { formatTokenId } from "./tokenId";
+import { formatTokenId, tokenTypeOf } from "./tokenId";
 import { readKey, writeKey } from "./storage";
-import type { TokenAttester } from "./types";
+import { TOKEN_TYPE, type TokenAttester } from "./types";
 
-export type NotificationKind =
-  | "attested"
-  | "revoked"
-  | "received"
-  | "flagged"
-  | "autoFlagged"
-  | "attestedMoved"
-  | "devFee"
-  | "devFeeReceiver"
-  | "gap";
+const KINDS = [
+  "attested",
+  "revoked",
+  "received",
+  "accepted",
+  "profileOffered",
+  "profileOfferWithdrawn",
+  "offerAccepted",
+  "flagged",
+  "autoFlagged",
+  "attestedMoved",
+  "devFee",
+  "devFeeReceiver",
+  "gap",
+] as const;
+
+export type NotificationKind = (typeof KINDS)[number];
+
+const KNOWN_KINDS: ReadonlySet<string> = new Set(KINDS);
 
 /** One row in the bell's panel. Bigints are strings so it round-trips through JSON. */
 export interface AppNotification {
@@ -59,8 +68,9 @@ const lower = (value: unknown) => String(value).toLowerCase();
 /**
  * The notification a log makes for this wallet, without its time, or null.
  * The wallet's own actions never notify, except the global dev-fee notices,
- * which every viewer gets. Attestations come from contract state instead
- * (see `fromAttestations`), so their logs return null.
+ * which every viewer gets. Its own profile accept returns an `accepted` item,
+ * which is never listed (see `isShown`). Attestations come from contract
+ * state instead (see `fromAttestations`), so their logs return null.
  */
 export function classify(
   log: ContractLog,
@@ -83,12 +93,37 @@ export function classify(
     case "TokenTransferred": {
       const from = lower(args.from);
       const to = lower(args.to);
+      // A profile moves when its recipient accepts the offer: the recipient
+      // acted, so the old holder is the one told.
+      if (tokenTypeOf(BigInt(tokenId)) === TOKEN_TYPE.PROFILE) {
+        if (from === wallet) {
+          return { id, kind: "offerAccepted", tokenId, actor: to };
+        }
+        // The wallet's own accept. Not shown (see `isShown`), but like
+        // `received` it marks where the wallet's hold of the token starts.
+        if (to === wallet)
+          return { id, kind: "accepted", tokenId, actor: from };
+      }
       if (from === wallet) return null;
       if (to === wallet) return { id, kind: "received", tokenId, actor: from };
       if (attestedTokens.has(tokenId)) {
         return { id, kind: "attestedMoved", tokenId, actor: to };
       }
       return null;
+    }
+    case "ProfileTransferOffered":
+    case "ProfileTransferCancelled": {
+      const from = lower(args.from);
+      if (lower(args.to) !== wallet || from === wallet) return null;
+      return {
+        id,
+        kind:
+          log.eventName === "ProfileTransferOffered"
+            ? "profileOffered"
+            : "profileOfferWithdrawn",
+        tokenId,
+        actor: from,
+      };
     }
     case "TokenFlagged": {
       const flagger = lower(args.flagger);
@@ -110,8 +145,31 @@ export function classify(
 }
 
 /**
+ * Whether a log offers or withdraws a profile, or mints, moves or burns one,
+ * so profile reads and offers are stale.
+ */
+export function movesProfile(log: ContractLog): boolean {
+  switch (log.eventName) {
+    case "ProfileTransferOffered":
+    case "ProfileTransferCancelled":
+      return true;
+    // A profile minted, moved or burned changes hasProfile and the profile id
+    case "TokenCreated":
+    case "TokenTransferred":
+    case "TokenBurned":
+      return (
+        log.args.tokenId !== undefined &&
+        tokenTypeOf(BigInt(String(log.args.tokenId))) === TOKEN_TYPE.PROFILE
+      );
+  }
+  return false;
+}
+
+/**
  * Whether a log changes what the wallet holds, attests or has been attested
- * on, so the reads behind `WalletContext` and the attestation list are stale.
+ * on, offers it a profile or withdraws one (`to` is the wallet), or mints a
+ * token under its identity (`rootId`, e.g. from another tab), so the reads
+ * behind `WalletContext` and the attestation list are stale.
  */
 export function touchesWallet(
   log: ContractLog,
@@ -124,14 +182,16 @@ export function touchesWallet(
     myTokens.has(tokenId) ||
     attestedTokens.has(tokenId) ||
     lower(args.to) === wallet ||
-    (rootId !== undefined && args.attesterRootId === rootId)
+    (rootId !== undefined &&
+      (args.attesterRootId === rootId ||
+        (log.eventName === "TokenCreated" && args.rootId === rootId)))
   );
 }
 
 /**
  * Attestations given and revoked on the wallet's tokens, from contract state.
- * A token's attestations from before a stored `received` item are left out:
- * they happened while someone else held it.
+ * A token's attestations from before a stored `received` or `accepted` item
+ * are left out: they happened while someone else held it.
  */
 export function fromAttestations(
   attesters: readonly TokenAttester[],
@@ -139,7 +199,7 @@ export function fromAttestations(
 ): AppNotification[] {
   const receivedAt = new Map<string, number>();
   for (const { kind, tokenId, at } of logItems) {
-    if (kind === "received" && tokenId) {
+    if ((kind === "received" || kind === "accepted") && tokenId) {
       receivedAt.set(tokenId, Math.max(at, receivedAt.get(tokenId) ?? 0));
     }
   }
@@ -214,6 +274,16 @@ export async function scanLogs<T>(
   return { logs: chunks.reverse().flat(), skippedTo: null };
 }
 
+/**
+ * Whether an item is listed; `accepted` only dates the wallet's hold of a
+ * token.
+ */
+export function isShown(item: AppNotification): boolean {
+  // A kind this build doesn't know (written by a newer build to an older
+  // storage key) is skipped rather than rendered without an icon.
+  return item.kind !== "accepted" && KNOWN_KINDS.has(item.kind);
+}
+
 /** Items newer than the last time the panel was closed. */
 export function unreadCount(
   items: readonly AppNotification[],
@@ -246,6 +316,14 @@ export function describe(item: AppNotification): string {
       return `${who} revoked their attestation on ${token}`;
     case "received":
       return `You received ${token} from ${who}`;
+    case "accepted":
+      return `You accepted ${token} from ${who}`;
+    case "profileOffered":
+      return `${who} offered you ${token}. Accept it on Home`;
+    case "profileOfferWithdrawn":
+      return `The offer of ${token} from ${who} was withdrawn`;
+    case "offerAccepted":
+      return `${who} accepted your offer of ${token}`;
     case "flagged":
       return `${who} flagged ${token}, ${item.value} ${item.value === "1" ? "flag" : "flags"} in total`;
     case "autoFlagged":
@@ -287,7 +365,10 @@ export function storageKey(
   contract: string,
   wallet: string | undefined
 ): string {
-  return `dit:notifications:v1:${chainId}:${contract.toLowerCase()}:${wallet?.toLowerCase() ?? "none"}`;
+  // v2: the profile offer kinds. A separate key keeps builds without them
+  // from reading those rows or advancing a cursor past events they can't
+  // classify.
+  return `dit:notifications:v2:${chainId}:${contract.toLowerCase()}:${wallet?.toLowerCase() ?? "none"}`;
 }
 
 export function loadState(key: string): NotificationState {

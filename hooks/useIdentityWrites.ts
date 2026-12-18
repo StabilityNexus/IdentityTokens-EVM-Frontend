@@ -7,7 +7,7 @@ import {
   useWriteContract,
   useWaitForTransactionReceipt,
 } from "wagmi";
-import { toHex, type ContractFunctionParameters } from "viem";
+import { isAddressEqual, toHex, type ContractFunctionParameters } from "viem";
 import {
   IDENTITY_SYSTEM_ADDRESS,
   IDENTITY_SYSTEM_ABI,
@@ -18,6 +18,7 @@ import {
 import { donationAmount } from "@/lib/devFee";
 import type { FieldUpdate, LinkUpdate } from "@/lib/profileData";
 import { useDevFee } from "@/hooks/useIdentityReads";
+import { readBlock, seenBlock } from "@/lib/profileOffers";
 
 /**
  * The optional donation to AOSSIE for one call: its estimated gas fee times the
@@ -311,7 +312,7 @@ export function useBurnToken() {
   };
 }
 
-/** Transfer a token to another wallet */
+/** Transfer a token to another wallet; a profile token is only offered until the recipient accepts it */
 export function useTransferToken() {
   const {
     writeContract,
@@ -351,6 +352,134 @@ export function useTransferToken() {
     isLoading: isPreparing || isPending || isConfirming,
     error: error ?? receiptError,
     reset,
+  };
+}
+
+/** Accept a profile token offered to the connected wallet */
+export function useAcceptProfileTransfer() {
+  return useProfileOfferWrite("acceptProfileTransfer");
+}
+
+/** Withdraw the pending offer of a profile token the connected wallet holds */
+export function useCancelProfileTransfer() {
+  return useProfileOfferWrite("cancelProfileTransfer");
+}
+
+/** The offer the user confirmed: its recipient and, for accept, its holder. */
+export interface ExpectedOffer {
+  pending: `0x${string}`;
+  owner?: `0x${string}`;
+}
+
+/** The offer changed between the confirm and the send, or couldn't be checked. */
+export class OfferChangedError extends Error {
+  constructor(cause?: unknown) {
+    super(
+      cause === undefined
+        ? "This offer changed since you confirmed it. Check it again before you continue."
+        : "Couldn't check the offer before sending. Try again.",
+      { cause }
+    );
+    this.name = "OfferChangedError";
+  }
+}
+
+function useProfileOfferWrite(
+  functionName: "acceptProfileTransfer" | "cancelProfileTransfer"
+) {
+  const {
+    writeContract,
+    data: txHash,
+    isPending,
+    error,
+    reset,
+  } = useWriteContract();
+  const { donationFor, isPreparing } = useDonation();
+  const publicClient = usePublicClient();
+  const [changed, setChanged] = useState<OfferChangedError | null>(null);
+  const [isChecking, setIsChecking] = useState(false);
+
+  const {
+    data: receipt,
+    isLoading: isConfirming,
+    isSuccess,
+    error: receiptError,
+  } = useWaitForTransactionReceipt({ hash: txHash });
+
+  /**
+   * The contract takes only the token id, so the offer shown is re-read just
+   * before sending: if it was replaced or accepted elsewhere since the
+   * confirm, nothing is sent. A change in the seconds before the block lands
+   * can still slip through; binding the offer itself would need the contract.
+   */
+  const write = async (
+    tokenId: bigint,
+    donate: boolean,
+    expected: ExpectedOffer
+  ) => {
+    setChanged(null);
+    if (!publicClient) {
+      setChanged(new OfferChangedError(new Error("No RPC client")));
+      return;
+    }
+    setIsChecking(true);
+    try {
+      // At the highest block this tab has seen, so a node behind it fails
+      // rather than reporting a change that is only its lag.
+      const blockNumber = readBlock(
+        await publicClient.getBlockNumber(),
+        seenBlock(publicClient.chain.id)
+      );
+      const read = (name: "pendingProfileTransfer" | "ownerOf") =>
+        publicClient.readContract({
+          address: IDENTITY_SYSTEM_ADDRESS,
+          abi: IDENTITY_SYSTEM_ABI,
+          functionName: name,
+          args: [tokenId],
+          blockNumber,
+        });
+      const pending = await read("pendingProfileTransfer");
+      // An open offer means the token exists, so ownerOf can't revert here.
+      const owner =
+        expected.owner && isAddressEqual(pending, expected.pending)
+          ? await read("ownerOf")
+          : undefined;
+      if (
+        !isAddressEqual(pending, expected.pending) ||
+        (expected.owner && owner && !isAddressEqual(owner, expected.owner))
+      ) {
+        setChanged(new OfferChangedError());
+        return;
+      }
+    } catch (cause) {
+      setChanged(new OfferChangedError(cause));
+      return;
+    } finally {
+      setIsChecking(false);
+    }
+    const call = {
+      address: IDENTITY_SYSTEM_ADDRESS,
+      abi: IDENTITY_SYSTEM_ABI,
+      functionName,
+      args: [tokenId],
+    } as const;
+    writeContract({ ...call, value: await donationFor(call, donate) });
+  };
+
+  return {
+    write,
+    txHash,
+    /** Block of the confirmed transaction, once it has landed */
+    receiptBlock: receipt?.blockNumber,
+    isPending: isChecking || isPreparing || isPending,
+    isConfirming,
+    isSuccess,
+    isLoading: isChecking || isPreparing || isPending || isConfirming,
+    error: changed ?? error ?? receiptError,
+    reset: () => {
+      setChanged(null);
+      reset();
+    },
   };
 }
 

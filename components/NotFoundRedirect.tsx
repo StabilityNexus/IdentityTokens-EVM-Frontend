@@ -3,6 +3,7 @@
 import React, { useEffect, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { isAddress } from "viem";
+import { normalizeUsernameInput } from "@/lib/claim";
 import { parseTokenId, tokenTypeOf } from "@/lib/tokenId";
 import { TOKEN_TYPE } from "@/lib/types";
 import { validateUsername } from "@/lib/validation";
@@ -70,9 +71,10 @@ function resolveTarget(
       : `/discover?q=${segment}`;
   }
 
-  if (validateUsername(segment).status !== "valid") return null;
+  const username = normalizeUsernameInput(segment);
+  if (validateUsername(username).status !== "valid") return null;
 
-  return withQuery("/profile", segment, search, hash);
+  return withQuery("/profile", username, search, hash);
 }
 
 /**

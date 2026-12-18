@@ -4,7 +4,7 @@ import React, { useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useConnectModal } from "@rainbow-me/rainbowkit";
+import { useConnectModal } from "@/hooks/useConnectModal";
 import { RegistrationModal } from "@/components/onboarding/RegistrationModal";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
 import { getContractErrorMessage } from "@/lib/errors";

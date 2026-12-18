@@ -15,12 +15,16 @@ interface AppState {
   // Loading
   isLoading: boolean;
 
+  // Wallet connect modal, mounted once near the root
+  walletModalOpen: boolean;
+
   // Actions
   setRootIdentity: (rootId: bigint, displayName: string) => void;
   setProfile: (tokenId: bigint, data: ProfileMetadata) => void;
   setHasProfile: (has: boolean) => void;
   clearAll: () => void;
   setLoading: (loading: boolean) => void;
+  setWalletModalOpen: (open: boolean) => void;
 }
 
 export const useAppStore = create<AppState>((set) => ({
@@ -34,6 +38,8 @@ export const useAppStore = create<AppState>((set) => ({
   profileData: null,
 
   isLoading: false,
+
+  walletModalOpen: false,
 
   // Actions
   setRootIdentity: (rootId, displayName) =>
@@ -68,4 +74,6 @@ export const useAppStore = create<AppState>((set) => ({
     }),
 
   setLoading: (loading) => set({ isLoading: loading }),
+
+  setWalletModalOpen: (open) => set({ walletModalOpen: open }),
 }));

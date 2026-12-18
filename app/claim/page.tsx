@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Loader2 } from "lucide-react";
-import { useConnectModal } from "@rainbow-me/rainbowkit";
+import { useConnectModal } from "@/hooks/useConnectModal";
 import { useAccount, useBalance, useSwitchChain } from "wagmi";
 import Navbar from "@/components/Navbar";
 import { IDCard } from "@/components/cards/IDCard";

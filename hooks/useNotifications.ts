@@ -11,9 +11,11 @@ import {
 import {
   classify,
   fromAttestations,
+  isShown,
   loadState,
   MAX_STORED,
   mergeItems,
+  movesProfile,
   saveState,
   scanLogs,
   storageKey,
@@ -25,6 +27,7 @@ import {
   type WalletContext,
 } from "@/lib/notifications";
 import { useMultipleTokenDetails } from "./useIdentityReads";
+import { useRefreshProfileState } from "./useProfileOffers";
 import { useNotificationContext } from "./useNotificationContext";
 import { useTokenAttesters } from "./useTokenAttesters";
 import type { TokenTuple } from "./useWalletTokenList";
@@ -82,14 +85,16 @@ async function blockTimes(
 /**
  * Scans the blocks since the stored cursor, saves the notifications found and
  * returns the new state. Calls `onWalletChange` when a log shows the wallet's
- * reads are stale.
+ * reads are stale (not on the first scan), and `onProfileChange` when such a
+ * log also changes a profile (`movesProfile`), first scan included.
  */
 async function scanNotifications(
   client: Client,
   key: string,
   deployBlock: bigint,
   context: WalletContext,
-  onWalletChange: () => void
+  onWalletChange: () => void,
+  onProfileChange: () => void
 ): Promise<NotificationState> {
   const state = loadState(key);
   const isFirstScan = state.cursor === null;
@@ -104,9 +109,12 @@ async function scanNotifications(
     { range: START_RANGE, budget: REQUEST_BUDGET }
   );
   // The wallet's reads loaded just before the first scan, so they're current.
-  if (!isFirstScan && logs.some((log) => touchesWallet(log, context))) {
-    onWalletChange();
-  }
+  // Profile reads (pendingProfileTransfer, hasProfile, offers) load
+  // separately and can predate an event the first scan finds, so they are
+  // refreshed on any scan; marking history as read doesn't depend on it.
+  const touching = logs.filter((log) => touchesWallet(log, context));
+  if (!isFirstScan && touching.length > 0) onWalletChange();
+  if (touching.some(movesProfile)) onProfileChange();
 
   // Only the newest MAX_STORED are kept, so only those need a timestamp.
   const found = logs
@@ -148,6 +156,7 @@ export function useNotifications() {
   const client = usePublicClient();
   const queryClient = useQueryClient();
   const wallet = useNotificationContext(address);
+  const refreshProfileState = useRefreshProfileState();
   const attesters = useTokenAttesters(wallet.walletTokenIds, {
     includeProfile: true,
   });
@@ -175,7 +184,11 @@ export function useNotifications() {
         key,
         deployBlock,
         wallet.context,
-        wallet.refresh
+        wallet.refresh,
+        // An offer, cancel, burn or accept, by this wallet in another tab or by
+        // another wallet, changes pendingProfileTransfer and the offers list,
+        // and an accept hasProfile.
+        refreshProfileState
       );
     },
   });
@@ -212,7 +225,7 @@ export function useNotifications() {
     return mergeItems(
       logItems,
       fromAttestations(attesters.attesters, logItems)
-    );
+    ).filter(isShown);
   }, [scan.data?.items, tokenIds, details.data, attesters.attesters]);
   const newestAt = items[0]?.at ?? 0;
 

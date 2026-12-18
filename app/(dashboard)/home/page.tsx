@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
 import Metrics from "@/components/dashboard/Metrics";
 import { TokenList } from "@/components/dashboard/TokenList";
+import { IncomingProfileOffers } from "@/components/dashboard/IncomingProfileOffers";
 import { AttestersModal } from "@/components/attestations/AttestersModal";
 import { useIdentityGate } from "@/hooks/useIdentityGate";
 import { useWalletTokenList } from "@/hooks/useWalletTokenList";
@@ -12,7 +13,8 @@ import { getContractErrorMessage } from "@/lib/errors";
 import { parseTokenId } from "@/lib/tokenId";
 
 export default function Home() {
-  const { isConnected, walletTokenIds, isLoading, error } = useIdentityGate();
+  const { isConnected, address, hasProfile, walletTokenIds, isLoading, error } =
+    useIdentityGate();
 
   const [attestersFor, setAttestersFor] = useState<{
     tokenId: bigint;
@@ -90,6 +92,12 @@ export default function Home() {
 
   return (
     <main className="flex flex-col gap-6 px-4 pt-9 pb-12 sm:px-6 md:pr-14 md:pl-10">
+      <IncomingProfileOffers
+        key={address}
+        address={address}
+        hasProfile={hasProfile}
+      />
+
       <Metrics
         totalAttestations={totalAttestations}
         activeTokens={tokenListData.length}

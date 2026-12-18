@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import {
   classify,
   fromAttestations,
+  isShown,
   mergeItems,
+  movesProfile,
   saveState,
   scanLogs,
   touchesWallet,
@@ -16,6 +18,8 @@ const BOB = "0x00000000000000000000000000000000000000cc";
 const MINE = 20000000001n;
 const ATTESTED = 20000000002n;
 const OTHER = 20000000009n;
+// Profile ids carry type 2 (pf-…)
+const PROFILE = 30000000001n;
 
 const ctx = {
   wallet: ME,
@@ -67,6 +71,82 @@ assert.equal(
 );
 assert.equal(kind(log("DevFeeSet", { devFee: 50n })), "devFee");
 
+// Profile offers: the recipient hears of offers and withdrawals by others.
+const offer = (eventName, from, to) =>
+  log(eventName, { tokenId: PROFILE, from, to });
+assert.equal(
+  kind(offer("ProfileTransferOffered", ALICE, ME)),
+  "profileOffered"
+);
+assert.equal(
+  kind(offer("ProfileTransferCancelled", ALICE, ME)),
+  "profileOfferWithdrawn"
+);
+assert.equal(kind(offer("ProfileTransferOffered", ME, ALICE)), null);
+assert.equal(kind(offer("ProfileTransferCancelled", ME, ALICE)), null);
+assert.equal(kind(offer("ProfileTransferOffered", ALICE, BOB)), null);
+// A profile moves on the recipient's accept: the old holder is told, and the
+// recipient's own accept is kept only to date its hold, never listed.
+assert.equal(kind(transfer(PROFILE, ME, ALICE)), "offerAccepted");
+assert.equal(classify(transfer(PROFILE, ME, ALICE), ctx).actor, ALICE);
+const accepted = classify(transfer(PROFILE, ALICE, ME), ctx);
+assert.equal(accepted.kind, "accepted");
+assert.equal(isShown(accepted), false);
+assert.equal(isShown({ id: "r", kind: "received", at: 0 }), true);
+assert.equal(kind(transfer(PROFILE, ALICE, BOB)), null);
+// A profile the wallet attests still reports moving between two others.
+assert.equal(
+  kind(transfer(PROFILE, ALICE, BOB), {
+    ...ctx,
+    attestedTokens: new Set([String(PROFILE)]),
+  }),
+  "attestedMoved"
+);
+// A profile minted or burned refreshes profile reads too (hasProfile).
+assert.equal(
+  movesProfile(log("TokenBurned", { tokenId: PROFILE, rootId: 1n })),
+  true
+);
+assert.equal(
+  movesProfile(
+    log("TokenCreated", {
+      tokenId: PROFILE,
+      rootId: ctx.rootId,
+      tokenName: "Profile",
+      tokenType: "PROFILE",
+    })
+  ),
+  true
+);
+assert.equal(
+  movesProfile(log("TokenBurned", { tokenId: OTHER, rootId: 1n })),
+  false
+);
+// A token minted under the wallet's identity elsewhere touches it; one
+// minted under another identity doesn't.
+assert.equal(
+  touchesWallet(
+    log("TokenCreated", { tokenId: PROFILE, rootId: ctx.rootId }),
+    ctx
+  ),
+  true
+);
+assert.equal(
+  touchesWallet(log("TokenCreated", { tokenId: PROFILE, rootId: 5n }), ctx),
+  false
+);
+// A kind this build doesn't know (from another build's storage) is skipped.
+assert.equal(isShown({ id: "u", kind: "someFutureKind", at: 0 }), false);
+// Profile offers and moves refresh profile reads; other tokens' moves and
+// flags don't.
+assert.equal(movesProfile(transfer(PROFILE, ALICE, BOB)), true);
+assert.equal(movesProfile(offer("ProfileTransferCancelled", ALICE, ME)), true);
+assert.equal(movesProfile(transfer(OTHER, ALICE, ME)), false);
+assert.equal(
+  movesProfile(log("TokenFlagged", { tokenId: PROFILE, flagger: ALICE })),
+  false
+);
+
 // Disconnected: only the global notices.
 assert.equal(
   kind(log("DevFeeReceiverSet", { receiver: BOB }), disconnected),
@@ -89,6 +169,14 @@ assert.equal(
   true
 );
 assert.equal(touchesWallet(transfer(OTHER, ALICE, BOB), ctx), false);
+// An offer to the wallet changes its offers list.
+assert.equal(
+  touchesWallet(
+    log("ProfileTransferOffered", { tokenId: PROFILE, from: ALICE, to: ME }),
+    ctx
+  ),
+  true
+);
 assert.equal(touchesWallet(log("DevFeeSet", { devFee: 1n }), ctx), false);
 assert.equal(touchesWallet(transfer(OTHER, ALICE, ME), disconnected), false);
 
@@ -124,6 +212,17 @@ const received = {
 assert.deepEqual(
   kindsAt(
     fromAttestations([attestation(10n, 0n), attestation(20n, 30n)], [received])
+  ),
+  [["revoked", 30]]
+);
+
+// An accepted profile's earlier attestations are dropped the same way.
+assert.deepEqual(
+  kindsAt(
+    fromAttestations(
+      [attestation(10n, 0n), attestation(20n, 30n)],
+      [{ ...received, kind: "accepted" }]
+    )
   ),
   [["revoked", 30]]
 );

@@ -7,6 +7,7 @@ import { X } from "lucide-react";
 import { z } from "zod";
 import { useCreateToken } from "@/hooks/useIdentityWrites";
 import { useIdentityGate } from "@/hooks/useIdentityGate";
+import { endOfLocalDayTimestamp, toLocalDateInputValue } from "@/lib/date";
 import { CreateTokenModalProps, TxStatus } from "@/lib/types";
 import { TransactionStatus } from "@/components/ui/TransactionStatus";
 import { DonationCheckbox } from "@/components/ui/DonationCheckbox";
@@ -65,8 +66,7 @@ export function CreateTokenModal({
     // Convert validUntil date to Unix timestamp (0 = no expiry)
     let validUntilTimestamp = 0n;
     if (tokenState.validUntil) {
-      const date = new Date(tokenState.validUntil);
-      validUntilTimestamp = BigInt(Math.floor(date.getTime() / 1000));
+      validUntilTimestamp = endOfLocalDayTimestamp(tokenState.validUntil);
     }
 
     setStep("creating-token");
@@ -140,8 +140,10 @@ export function CreateTokenModal({
 
     // Validate validUntil is in the future if set
     if (tokenState.validUntil) {
-      const date = new Date(tokenState.validUntil);
-      if (date.getTime() <= Date.now()) {
+      if (
+        Number(endOfLocalDayTimestamp(tokenState.validUntil)) * 1000 <=
+        Date.now()
+      ) {
         setErrors((prev) => ({
           ...prev,
           validUntil: "Expiry must be in the future.",
@@ -171,7 +173,7 @@ export function CreateTokenModal({
   // Minimum date for the date picker (tomorrow)
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
-  const minDate = tomorrow.toISOString().split("T")[0];
+  const minDate = toLocalDateInputValue(tomorrow);
 
   return (
     <div

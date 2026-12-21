@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useSyncExternalStore } from "react";
 import { motion } from "framer-motion";
 import { Check, Copy, ExternalLink, Globe, LogOut } from "lucide-react";
-import { useBalance, useEnsName, useSwitchChain } from "wagmi";
+import { useBalance, useSwitchChain } from "wagmi";
 import { useWalletLink } from "@stability-nexus/walletlink";
 import { CONNECT_BTN_LABEL } from "@/lib/constants";
 import { getEtherscanAddressUrl } from "@/lib/errors";
@@ -23,6 +23,8 @@ const ITEM_CLASSES =
 const CHAIN_BUTTON_CLASSES =
   "flex items-center gap-1.5 rounded-xl bg-zinc-200 px-3 py-2 text-zinc-800 transition-colors duration-150 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-white dark:hover:bg-zinc-700";
 
+const emptySubscribe = () => () => {};
+
 /**
  * Landing/claim navbar connect control. WalletLink has no chain UI, so the
  * chain selector and the wrong-network switch are built with wagmi hooks.
@@ -35,14 +37,12 @@ function ConnectBtn() {
     address,
     query: { enabled: !!address },
   });
-  const { data: ensName } = useEnsName({
-    address,
-    chainId: 1,
-    query: { enabled: !!address },
-  });
   const [copied, setCopied] = useState(false);
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
 
-  if (!isConnected) {
+  const connected = mounted && isConnected;
+
+  if (!connected) {
     return (
       <motion.button
         onClick={openConnectModal}
@@ -175,7 +175,7 @@ function ConnectBtn() {
               </span>
             )}
             <span className="px-3 py-2 text-zinc-800 dark:text-white">
-              {ensName ?? (address ? truncateAddress(address) : "Connected")}
+              {address ? truncateAddress(address) : "Connected"}
             </span>
             <span className="pr-2 text-black opacity-70 dark:text-white">
               ▾

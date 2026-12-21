@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useSyncExternalStore } from "react";
 import { Wallet, Copy, Check, ExternalLink, LogOut, Globe } from "lucide-react";
 import { useSwitchChain } from "wagmi";
 import { useWalletLink } from "@stability-nexus/walletlink";
@@ -22,12 +22,17 @@ const TRIGGER_CLASSES =
 const ITEM_CLASSES =
   "cursor-pointer gap-2.5 rounded-lg px-2.5 py-2 text-sm text-gray-200 transition-colors hover:bg-white/10 hover:text-white focus:bg-white/10 focus:text-white";
 
+const emptySubscribe = () => () => {};
+
 export function WalletCenter() {
   const { address, isConnected, chain, disconnect, disconnectAsync } =
     useWalletLink();
   const { chains, switchChain } = useSwitchChain();
   const { openConnectModal } = useConnectModal();
   const [copied, setCopied] = useState(false);
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+
+  const connected = mounted && isConnected;
 
   const handleCopyAddress = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -43,7 +48,7 @@ export function WalletCenter() {
     openConnectModal();
   };
 
-  if (!isConnected) {
+  if (!connected) {
     return (
       <button
         type="button"

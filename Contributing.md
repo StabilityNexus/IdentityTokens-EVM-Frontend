@@ -102,7 +102,6 @@ This installs:
 - Next.js 16
 - React 19
 - Wagmi
-- RainbowKit
 - Viem
 - ESLint
 - Prettier

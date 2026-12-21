@@ -175,7 +175,7 @@ export default function PrivacyPolicyPage() {
               </li>
               <li>
                 <strong>
-                  Wallet Providers (e.g., MetaMask, WalletConnect):
+                  Wallet Providers (e.g., MetaMask):
                 </strong>{" "}
                 Wallet connection information required to authenticate and sign
                 transactions.

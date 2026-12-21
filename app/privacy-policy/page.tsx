@@ -174,10 +174,8 @@ export default function PrivacyPolicyPage() {
                 and verify your Decentralized Identity Token.
               </li>
               <li>
-                <strong>
-                  Wallet Providers (e.g., MetaMask):
-                </strong>{" "}
-                Wallet connection information required to authenticate and sign
+                <strong>Wallet Providers (e.g., MetaMask):</strong> Wallet
+                connection information required to authenticate and sign
                 transactions.
               </li>
               <li>

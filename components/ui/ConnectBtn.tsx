@@ -38,7 +38,11 @@ function ConnectBtn() {
     query: { enabled: !!address },
   });
   const [copied, setCopied] = useState(false);
-  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
 
   const connected = mounted && isConnected;
 

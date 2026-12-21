@@ -30,7 +30,11 @@ export function WalletCenter() {
   const { chains, switchChain } = useSwitchChain();
   const { openConnectModal } = useConnectModal();
   const [copied, setCopied] = useState(false);
-  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
 
   const connected = mounted && isConnected;
 

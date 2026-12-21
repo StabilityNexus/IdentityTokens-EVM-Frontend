@@ -59,10 +59,6 @@ function resolveTarget(
     return withQuery("/wallet", segment, search, hash);
   }
 
-  if (/^0x/i.test(segment)) {
-    return withQuery("/wallet", segment, search, hash);
-  }
-
   // pf- ids open the profile; tk- and id- ids open Discover's search
   const tokenId = parseTokenId(segment);
   if (tokenId !== undefined) {
@@ -72,9 +68,17 @@ function resolveTarget(
   }
 
   const username = normalizeUsernameInput(segment);
-  if (validateUsername(username).status !== "valid") return null;
+  if (validateUsername(username).status === "valid") {
+    return withQuery("/profile", username, search, hash);
+  }
 
-  return withQuery("/profile", username, search, hash);
+  // Checked after usernames, which may start with "0x" too. What is left is a
+  // mistyped address, and the wallet page says so.
+  if (/^0x/i.test(segment)) {
+    return withQuery("/wallet", segment, search, hash);
+  }
+
+  return null;
 }
 
 /**

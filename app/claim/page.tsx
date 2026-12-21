@@ -23,6 +23,7 @@ import {
 import { markTourPending, recordTermsAcceptance } from "@/lib/onboarding";
 import { TxStatus } from "@/lib/types";
 import { validateUsername } from "@/lib/validation";
+import { useIsMounted } from "@/hooks/useIsMounted";
 
 const noSubscription = () => () => {};
 
@@ -40,6 +41,10 @@ export default function ClaimPage() {
   const { switchChainAsync, isPending: isSwitching } = useSwitchChain();
   const createRoot = useCreateRootIdentity({ chainId: CLAIM_CHAIN.id });
   const validation = validateUsername(username);
+  const mounted = useIsMounted();
+  const walletAddress = mounted ? address : undefined;
+  const walletConnected = mounted && isConnected;
+  const walletChainId = mounted ? chainId : undefined;
 
   const {
     data: rootId,
@@ -161,7 +166,7 @@ export default function ClaimPage() {
     if (isConfirmed) setIsShareOpen(true);
   };
 
-  const isCheckingWallet = isConnected && !isRootResolved;
+  const isCheckingWallet = walletConnected && !isRootResolved;
 
   const buttonLabel = isSwitching
     ? "Switching network…"
@@ -190,7 +195,7 @@ export default function ClaimPage() {
       <section className="relative mx-auto flex w-full max-w-3xl flex-col items-center px-4 pt-24 pb-16 md:pt-28">
         <IDCard
           username={cardName}
-          walletAddress={address}
+          walletAddress={walletAddress}
           dateLabel={cardDate}
           spinning={isSubmitting && !isConfirmed}
           onSpinSettled={handleSpinSettled}
@@ -272,8 +277,10 @@ export default function ClaimPage() {
                 txHash={createRoot.txHash}
                 txError={createRoot.error}
                 showHints={validation.status === "valid" && !isSubmitting}
-                onWrongChain={isConnected && chainId !== CLAIM_CHAIN.id}
-                needsGas={isConnected && balance?.value === 0n}
+                onWrongChain={
+                  walletConnected && walletChainId !== CLAIM_CHAIN.id
+                }
+                needsGas={walletConnected && balance?.value === 0n}
               />
             </div>
 
@@ -296,7 +303,7 @@ export default function ClaimPage() {
           isOpen={isShareOpen}
           onClose={() => setIsShareOpen(false)}
           username={reservedName}
-          walletAddress={address}
+          walletAddress={walletAddress}
           dateLabel={cardDate}
           txHash={isConfirmed ? createRoot.txHash : undefined}
         />

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useSyncExternalStore } from "react";
+import React, { useState } from "react";
 import { Wallet, Copy, Check, ExternalLink, LogOut, Globe } from "lucide-react";
 import { useSwitchChain } from "wagmi";
 import { useWalletLink } from "@stability-nexus/walletlink";
@@ -15,6 +15,7 @@ import { getEtherscanAddressUrl } from "@/lib/errors";
 import { TOUR_TARGETS } from "@/lib/tour";
 import { truncateAddress } from "@/lib/helpers";
 import { useConnectModal } from "@/hooks/useConnectModal";
+import { useIsMounted } from "@/hooks/useIsMounted";
 
 const TRIGGER_CLASSES =
   "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white/60 transition-all duration-200 hover:bg-white/5 hover:text-white focus:outline-none sm:h-10 sm:w-10";
@@ -22,19 +23,13 @@ const TRIGGER_CLASSES =
 const ITEM_CLASSES =
   "cursor-pointer gap-2.5 rounded-lg px-2.5 py-2 text-sm text-gray-200 transition-colors hover:bg-white/10 hover:text-white focus:bg-white/10 focus:text-white";
 
-const emptySubscribe = () => () => {};
-
 export function WalletCenter() {
   const { address, isConnected, chain, disconnect, disconnectAsync } =
     useWalletLink();
   const { chains, switchChain } = useSwitchChain();
   const { openConnectModal } = useConnectModal();
   const [copied, setCopied] = useState(false);
-  const mounted = useSyncExternalStore(
-    emptySubscribe,
-    () => true,
-    () => false
-  );
+  const mounted = useIsMounted();
 
   const connected = mounted && isConnected;
 

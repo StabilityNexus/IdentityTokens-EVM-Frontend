@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useSyncExternalStore } from "react";
+import React, { useState } from "react";
 import { motion } from "framer-motion";
 import { Check, Copy, ExternalLink, Globe, LogOut } from "lucide-react";
 import { useBalance, useSwitchChain } from "wagmi";
@@ -9,6 +9,7 @@ import { CONNECT_BTN_LABEL } from "@/lib/constants";
 import { getEtherscanAddressUrl } from "@/lib/errors";
 import { truncateAddress } from "@/lib/helpers";
 import { useConnectModal } from "@/hooks/useConnectModal";
+import { useIsMounted } from "@/hooks/useIsMounted";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,8 +24,6 @@ const ITEM_CLASSES =
 const CHAIN_BUTTON_CLASSES =
   "flex items-center gap-1.5 rounded-xl bg-zinc-200 px-3 py-2 text-zinc-800 transition-colors duration-150 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-white dark:hover:bg-zinc-700";
 
-const emptySubscribe = () => () => {};
-
 /**
  * Landing/claim navbar connect control. WalletLink has no chain UI, so the
  * chain selector and the wrong-network switch are built with wagmi hooks.
@@ -38,11 +37,7 @@ function ConnectBtn() {
     query: { enabled: !!address },
   });
   const [copied, setCopied] = useState(false);
-  const mounted = useSyncExternalStore(
-    emptySubscribe,
-    () => true,
-    () => false
-  );
+  const mounted = useIsMounted();
 
   const connected = mounted && isConnected;
 

@@ -22,6 +22,7 @@ const IDMetrics: React.FC<IDMetricsProps> = ({
 
   // "Copy ID" and "Share" both hand out the wallet's public page on the site.
   const walletUrl = getWalletUrl(walletAddress);
+  const identityId = rootId ? formatTokenId(rootId) : "";
   const shareContent = useMemo(
     () => buildIdentityShare(walletUrl, isOwn),
     [walletUrl, isOwn]
@@ -34,7 +35,8 @@ const IDMetrics: React.FC<IDMetricsProps> = ({
   }, [copied]);
 
   const handleCopyID = () => {
-    navigator.clipboard?.writeText(walletUrl).then(
+    if (!identityId) return;
+    navigator.clipboard?.writeText(identityId).then(
       () => setCopied(true),
       (error: unknown) => console.error("Failed to copy:", error)
     );
@@ -86,7 +88,7 @@ const IDMetrics: React.FC<IDMetricsProps> = ({
             {/* Copy ID Button */}
             <button
               onClick={handleCopyID}
-              title={walletUrl}
+              title={identityId || undefined}
               className="group flex items-center gap-1.5 transition-all hover:opacity-80"
             >
               <IoCopyOutline className="h-4 w-4 text-white lg:h-3.5 lg:w-3.5" />

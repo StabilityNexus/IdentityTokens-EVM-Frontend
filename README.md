@@ -63,7 +63,7 @@ Decentralized Identity Tokens let anyone create and own a digital identity on th
 - React 19
 - TypeScript
 - TailwindCSS
-- RainbowKit & Wagmi v2 / Viem
+- WalletLink & Wagmi v2 / Viem
 
 ### Blockchain & Smart Contracts
 
@@ -156,9 +156,6 @@ npm install
 2. Open `.env.local`:
 
    ```env
-   # WalletConnect / Reown Project ID (free from https://cloud.reown.com/)
-   NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=YOUR_PROJECT_ID
-
    # Contract Addresses for the local Foundry/Anvil chain (31337)
    # Sepolia always uses the official v0.0.6 deployment
    NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS=0x15253A56CD3EbC2893914C2139094dc92a42c016
@@ -241,7 +238,7 @@ Simply connect your wallet to **Ethereum Sepolia** or **Polygon**. Ensure your w
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser. Connect your wallet using RainbowKit (select **Foundry** if testing on Anvil) and start interacting with Decentralized Identity Tokens!
+Open [http://localhost:3000](http://localhost:3000) in your browser. Connect your wallet using WalletLink (select **Foundry** if testing on Anvil) and start interacting with Decentralized Identity Tokens!
 
 ---
 

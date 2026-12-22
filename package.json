@@ -18,6 +18,7 @@
     "check:notifications": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON node_modules/jiti/lib/jiti-cli.mjs scripts/check-notifications.mjs",
     "check:contracts": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON node_modules/jiti/lib/jiti-cli.mjs scripts/check-contract-addresses.mjs",
     "check:validation": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON node_modules/jiti/lib/jiti-cli.mjs scripts/check-validation.mjs",
+    "check:date": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON node_modules/jiti/lib/jiti-cli.mjs scripts/check-date.mjs",
     "prepare": "husky"
   },
   "lint-staged": {
@@ -31,10 +32,8 @@
   },
   "dependencies": {
     "@metamask/sdk": "^0.34.0",
-    "@rainbow-me/rainbowkit": "^2.1.6",
+    "@stability-nexus/walletlink": "^0.1.2",
     "@tanstack/react-query": "^5.90.20",
-    "@walletconnect/ethereum-provider": "^2.23.4",
-    "@walletconnect/modal": "^2.7.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "driver.js": "^1.8.0",

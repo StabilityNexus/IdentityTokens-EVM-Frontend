@@ -4,8 +4,9 @@
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WagmiProvider } from "wagmi";
-import { RainbowKitProvider, darkTheme } from "@rainbow-me/rainbowkit";
+import { WalletLinkModal } from "@stability-nexus/walletlink";
 import { config } from "@/lib/config";
+import { useAppStore } from "@/store/useAppStore";
 
 declare global {
   interface BigInt {
@@ -30,20 +31,18 @@ if (typeof BigInt !== "undefined" && !("toJSON" in BigInt.prototype)) {
 const queryClient = new QueryClient();
 
 export function Providers({ children }: { children: React.ReactNode }) {
+  const walletModalOpen = useAppStore((state) => state.walletModalOpen);
+  const setWalletModalOpen = useAppStore((state) => state.setWalletModalOpen);
+
   return (
     <WagmiProvider config={config}>
       <QueryClientProvider client={queryClient}>
-        <RainbowKitProvider
-          theme={darkTheme({
-            accentColor: "#63fc9f",
-            accentColorForeground: "black",
-            borderRadius: "large",
-            fontStack: "system",
-            overlayBlur: "small",
-          })}
-        >
-          {children}
-        </RainbowKitProvider>
+        {children}
+        {/* One picker for the whole app; screens open it through useConnectModal. */}
+        <WalletLinkModal
+          open={walletModalOpen}
+          onOpenChange={setWalletModalOpen}
+        />
       </QueryClientProvider>
     </WagmiProvider>
   );

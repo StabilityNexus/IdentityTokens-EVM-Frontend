@@ -10,6 +10,7 @@ import { CreateProfileModal } from "../forms/CreateProfileModal";
 import { GlobalSearch } from "../dashboard/GlobalSearch";
 import { NotificationBell } from "../notifications/NotificationBell";
 import { useIdentityGate } from "@/hooks/useIdentityGate";
+import { useIsMounted } from "@/hooks/useIsMounted";
 import { TOUR_TARGETS } from "@/lib/tour";
 
 export function DashboardNavbar() {
@@ -26,6 +27,9 @@ export function DashboardNavbar() {
     refetchHasProfile,
     refetchWalletTokens,
   } = useIdentityGate();
+  const mounted = useIsMounted();
+  const connected = mounted && isConnected;
+  const mountedHasProfile = mounted && hasProfile;
 
   const knownRoutes = [
     "/",
@@ -44,9 +48,9 @@ export function DashboardNavbar() {
   const isDiscover = pathname === "/discover";
   const isDashboard = pathname === "/dashboard";
 
-  const profileUsername = profileData?.username;
-  const canVisitProfile = !!hasProfile && !!profileUsername;
-  const isAwaitingProfile = !!hasProfile && !profileUsername;
+  const profileUsername = mounted ? profileData?.username : undefined;
+  const canVisitProfile = !!mountedHasProfile && !!profileUsername;
+  const isAwaitingProfile = !!mountedHasProfile && !profileUsername;
 
   const getPageTitle = () => {
     if (!pathname || pathname === "/") return "Home";
@@ -57,13 +61,13 @@ export function DashboardNavbar() {
   };
 
   const handleButtonClick = () => {
-    if (!isConnected) return;
+    if (!connected) return;
 
     if (isDashboard) {
       if (canVisitProfile && profileUsername) {
         // Visit the user's profile in a new tab
         window.open(`/profile?u=${profileUsername}`, "_blank");
-      } else if (!hasProfile) {
+      } else if (!mountedHasProfile) {
         setIsCreateProfileModalOpen(true);
       }
     } else {
@@ -74,7 +78,7 @@ export function DashboardNavbar() {
 
   const getButtonLabel = () => {
     if (isDashboard) {
-      if (hasProfile) return "Visit Profile";
+      if (mountedHasProfile) return "Visit Profile";
       return "Create Profile";
     }
     if (isDiscover) return null; // icon only
@@ -101,14 +105,14 @@ export function DashboardNavbar() {
           {!isUserProfile && (
             <Button
               className={`flex items-center justify-center rounded-full border-none font-utsaha shadow-none transition-transform duration-200 ease-out hover:scale-[1.02] active:scale-[0.98] ${
-                isDashboard && hasProfile
+                isDashboard && mountedHasProfile
                   ? "bg-landing-bg text-dashboard-bg hover:bg-landing-bg/90"
                   : "bg-brand-green text-dashboard-bg hover:bg-brand-green/90"
               } ${
                 isDiscover
                   ? "h-9 w-9 p-0 sm:h-10 sm:w-10"
                   : "gap-1.5 px-3 py-1.5 text-sm sm:gap-2.5 sm:px-4 sm:py-2.5 sm:text-base md:px-5 md:text-xl"
-              } ${!isConnected || isAwaitingProfile ? "cursor-not-allowed opacity-50" : ""}`}
+              } ${!connected || isAwaitingProfile ? "cursor-not-allowed opacity-50" : ""}`}
               data-tour={
                 isDashboard ? TOUR_TARGETS.createProfile : TOUR_TARGETS.newToken
               }
@@ -116,22 +120,22 @@ export function DashboardNavbar() {
                 isDiscover
                   ? "New Token"
                   : isDashboard
-                    ? hasProfile
+                    ? mountedHasProfile
                       ? "Visit Profile"
                       : "Create Profile"
                     : undefined
               }
               onClick={handleButtonClick}
-              disabled={!isConnected || isAwaitingProfile}
+              disabled={!connected || isAwaitingProfile}
             >
-              {!(isDashboard && hasProfile) && (
+              {!(isDashboard && mountedHasProfile) && (
                 <FiPlus
                   size={18}
                   className="shrink-0 sm:hidden"
                   strokeWidth={3}
                 />
               )}
-              {!(isDashboard && hasProfile) && (
+              {!(isDashboard && mountedHasProfile) && (
                 <FiPlus
                   size={20}
                   className="hidden shrink-0 sm:block"

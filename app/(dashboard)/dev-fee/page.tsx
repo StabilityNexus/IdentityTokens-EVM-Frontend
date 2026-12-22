@@ -10,6 +10,7 @@ import { parseDevFeeInput } from "@/lib/devFee";
 import { getEtherscanAddressUrl } from "@/lib/errors";
 import { truncateAddress } from "@/lib/helpers";
 import { TxStatus } from "@/lib/types";
+import { useIsMounted } from "@/hooks/useIsMounted";
 
 const INPUT_CLASS =
   "w-full rounded-lg border border-white/8 bg-modal-inner-bg px-4 py-2 font-utsaha text-white placeholder-gray-500 transition-all focus:ring-1 focus:ring-brand-blue focus:outline-none disabled:opacity-50";
@@ -19,6 +20,8 @@ const BUTTON_CLASS =
 /** The dev wallet's controls for the donations to AOSSIE; the sidebar links it only for that wallet. */
 export default function DevFeePage() {
   const { address, isConnected } = useAccount();
+  const mounted = useIsMounted();
+  const connected = mounted && isConnected;
   const config = useDevFeeConfig();
   const waiting = useDevFeesWaiting();
   const tx = useDevFeeWrite();
@@ -63,7 +66,7 @@ export default function DevFeePage() {
   const isNewDevValid = isAddress(newDevInput) && newDevInput !== zeroAddress;
 
   const renderBody = () => {
-    if (!isConnected) {
+    if (!connected) {
       return (
         <p className="font-utsaha text-gray-400">
           Connect the dev wallet to manage the donations to AOSSIE.

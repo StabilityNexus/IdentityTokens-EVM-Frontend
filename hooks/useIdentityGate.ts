@@ -11,9 +11,13 @@ import {
   useProfileTokenId,
   useProfile,
 } from "./useIdentityReads";
+import { useIsMounted } from "./useIsMounted";
 
 export function useIdentityGate() {
   const { address, isConnected } = useAccount();
+  const mounted = useIsMounted();
+  const gatedAddress = mounted ? address : undefined;
+  const gatedIsConnected = mounted && isConnected;
   const store = useAppStore();
 
   // Step 1: Get root ID
@@ -22,7 +26,7 @@ export function useIdentityGate() {
     isLoading: isRootIdLoading,
     error: rootIdError,
     refetch: refetchRootId,
-  } = useRootId(address);
+  } = useRootId(gatedAddress);
 
   // Step 2: Get root identity view (only if rootId > 0)
   const {
@@ -37,7 +41,7 @@ export function useIdentityGate() {
     isLoading: isProfileLoading,
     error: hasProfileError,
     refetch: refetchHasProfile,
-  } = useHasProfile(address);
+  } = useHasProfile(gatedAddress);
 
   // Step 4: Get wallet tokens
   const {
@@ -45,7 +49,7 @@ export function useIdentityGate() {
     isLoading: isTokensLoading,
     error: walletTokensError,
     refetch: refetchWalletTokens,
-  } = useWalletTokens(address);
+  } = useWalletTokens(gatedAddress);
 
   // Step 5: Resolve the wallet's PROFILE token in a single read
   const {
@@ -53,7 +57,7 @@ export function useIdentityGate() {
     isLoading: isProfileTokenIdLoading,
     error: profileTokenIdError,
     refetch: refetchProfileTokenId,
-  } = useProfileTokenId(address);
+  } = useProfileTokenId(gatedAddress);
 
   // The contract returns 0 when the wallet holds no profile.
   const profileTokenId =
@@ -70,7 +74,7 @@ export function useIdentityGate() {
   const lastSyncedAddress = useRef<string | undefined>(undefined);
 
   useEffect(() => {
-    if (!isConnected || !address) {
+    if (!gatedIsConnected || !gatedAddress) {
       lastSyncedAddress.current = undefined;
       store.clearAll();
       return;
@@ -80,8 +84,8 @@ export function useIdentityGate() {
     // store. The setters below only fire once the new account's reads resolve,
     // and there is no "clear root" path, so an account with no root identity
     // would otherwise keep showing the previous account's rootId/displayName.
-    if (lastSyncedAddress.current !== address) {
-      lastSyncedAddress.current = address;
+    if (lastSyncedAddress.current !== gatedAddress) {
+      lastSyncedAddress.current = gatedAddress;
       store.clearAll();
     }
 
@@ -112,8 +116,8 @@ export function useIdentityGate() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    isConnected,
-    address,
+    gatedIsConnected,
+    gatedAddress,
     rootId,
     rootView,
     hasProfile,
@@ -145,8 +149,8 @@ export function useIdentityGate() {
 
   return {
     // Connection
-    isConnected,
-    address,
+    isConnected: gatedIsConnected,
+    address: gatedAddress,
 
     // Root Identity
     hasRootIdentity: !!rootId && rootId > 0n,

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { SOCIAL_LINKS } from "@/lib/constants";
 import { TERMS_VERSION } from "@/lib/onboarding";
 
-export const TERMS_EFFECTIVE_DATE = "31 October 2026";
+export const TERMS_EFFECTIVE_DATE = "23 December 2026";
 
 /** Pinned to version 2.98, so an upstream edit can't change what was accepted. */
 const ORG_TERMS_URL =
@@ -146,7 +146,7 @@ const SECTIONS: { title: string; points: React.ReactNode[] }[] = [
     title: "The law, open source and copies",
     points: [
       "You are responsible for following the laws that apply to you. Do not use DIT if you are subject to sanctions, or where using it is unlawful.",
-      "DIT is open source: the interface under the MIT License and the contracts under GPL-3.0. Anyone can copy, fork or redeploy it, and copies we did not publish are not ours. Start from dit.stability.nexus.",
+      "DIT is open source under GPL-3.0, including the interface and the contracts. Anyone can copy, fork or redeploy it, and copies we did not publish are not ours. Start from dit.stability.nexus.",
     ],
   },
   {

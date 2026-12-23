@@ -13,7 +13,7 @@
 <div align="center">
 
 [![Static Badge](https://img.shields.io/badge/Stability_Nexus-/DIT-228B22?style=for-the-badge&labelColor=FFC517)](https://identity-tokens-evm-frontend.vercel.app/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=for-the-badge)](https://www.gnu.org/licenses/gpl-3.0)
 
 <!-- Correct deployed url to be added -->
 
@@ -266,7 +266,7 @@ Thank you for considering contributing to this project! Contributions are highly
 
 ## 📍 License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the GNU General Public License v3.0 - see the [LICENSE.md](LICENSE.md) file for details.
 
 ---
 

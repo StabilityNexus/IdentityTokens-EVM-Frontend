@@ -1,4 +1,5 @@
 import { SITE_URL } from "@/lib/seo";
+import { formatTokenType } from "@/lib/tokenType";
 
 /** Always the production host, even when shared from a preview build. */
 export const CLAIM_URL = `${SITE_URL}/claim`;
@@ -60,7 +61,7 @@ export function buildTokenShare(token: {
   const count = token.attestations;
   const facts = [
     token.id,
-    token.type,
+    token.type && formatTokenType(token.type),
     !!count && `${count} attestation${count === 1 ? "" : "s"}`,
   ]
     .filter(Boolean)

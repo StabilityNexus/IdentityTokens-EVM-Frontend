@@ -16,7 +16,11 @@ const CONTRACT_ERROR_MESSAGES: Record<string, string> = {
 
   // Profile
   AlreadyMintedProfile: "You already have a profile.",
-  RecipientAlreadyHasProfile: "The recipient already has a profile.",
+  RecipientAlreadyHasProfile:
+    "The receiving wallet already has a profile. It has to burn that profile before it can take another.",
+  NoPendingProfileTransfer:
+    "This profile offer is no longer open. It was accepted or cancelled, or the profile was burned.",
+  NotPendingProfileRecipient: "This profile was offered to a different wallet.",
   ProfileNameRequired: "Profile name is required.",
   ProfileUsernameRequired: "Username is required.",
   ProfileUsernameTaken: "This username is already taken.",
@@ -48,6 +52,7 @@ const CONTRACT_ERROR_MESSAGES: Record<string, string> = {
   // Flag
   AlreadyFlaggedByRoot: "You have already flagged this token.",
   CannotFlagOwnToken: "You cannot flag your own token.",
+  RootTooNew: "Your identity must be at least 30 days old to flag tokens.",
 
   // Admin
   NotAdmin: "Only the admin can perform this action.",

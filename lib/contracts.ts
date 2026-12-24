@@ -56,10 +56,36 @@ export const IDENTITY_SYSTEM_ABI = [
   },
   {
     type: "function",
+    name: "MIN_ROOT_AGE",
+    inputs: [],
+    outputs: [
+      {
+        name: "",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
     name: "acceptDev",
     inputs: [],
     outputs: [],
     stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "acceptProfileTransfer",
+    inputs: [
+      {
+        name: "tokenId",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    outputs: [],
+    stateMutability: "payable",
   },
   {
     type: "function",
@@ -132,6 +158,19 @@ export const IDENTITY_SYSTEM_ABI = [
   {
     type: "function",
     name: "burnToken",
+    inputs: [
+      {
+        name: "tokenId",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    outputs: [],
+    stateMutability: "payable",
+  },
+  {
+    type: "function",
+    name: "cancelProfileTransfer",
     inputs: [
       {
         name: "tokenId",
@@ -857,6 +896,25 @@ export const IDENTITY_SYSTEM_ABI = [
   },
   {
     type: "function",
+    name: "pendingProfileTransfer",
+    inputs: [
+      {
+        name: "",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    outputs: [
+      {
+        name: "",
+        type: "address",
+        internalType: "address",
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
     name: "profileSystem",
     inputs: [],
     outputs: [
@@ -1508,6 +1566,56 @@ export const IDENTITY_SYSTEM_ABI = [
   },
   {
     type: "event",
+    name: "ProfileTransferCancelled",
+    inputs: [
+      {
+        name: "tokenId",
+        type: "uint256",
+        indexed: true,
+        internalType: "uint256",
+      },
+      {
+        name: "from",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+      {
+        name: "to",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "ProfileTransferOffered",
+    inputs: [
+      {
+        name: "tokenId",
+        type: "uint256",
+        indexed: true,
+        internalType: "uint256",
+      },
+      {
+        name: "from",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+      {
+        name: "to",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
     name: "RootIdentityCreated",
     inputs: [
       {
@@ -1850,6 +1958,11 @@ export const IDENTITY_SYSTEM_ABI = [
   },
   {
     type: "error",
+    name: "NoPendingProfileTransfer",
+    inputs: [],
+  },
+  {
+    type: "error",
     name: "NoRootIdentity",
     inputs: [],
   },
@@ -1871,6 +1984,11 @@ export const IDENTITY_SYSTEM_ABI = [
   {
     type: "error",
     name: "NotPendingDev",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "NotPendingProfileRecipient",
     inputs: [],
   },
   {
@@ -1906,6 +2024,11 @@ export const IDENTITY_SYSTEM_ABI = [
   {
     type: "error",
     name: "RootNonTransferable",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "RootTooNew",
     inputs: [],
   },
   {

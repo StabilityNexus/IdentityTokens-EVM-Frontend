@@ -131,6 +131,23 @@ export function useProfileTokenId(address: `0x${string}` | undefined) {
   });
 }
 
+/**
+ * The wallet a profile token is offered to, or the zero address when there is
+ * no offer. `refetchInterval` keeps re-reading, e.g. until a cancel shows.
+ */
+export function usePendingProfileTransfer(
+  tokenId: bigint | undefined,
+  refetchInterval: number | false = false
+) {
+  return useReadContract({
+    address: IDENTITY_SYSTEM_ADDRESS,
+    abi: IDENTITY_SYSTEM_ABI,
+    functionName: "pendingProfileTransfer",
+    args: tokenId !== undefined ? [tokenId] : undefined,
+    query: { enabled: tokenId !== undefined, refetchInterval },
+  });
+}
+
 /** Get transfer history for a token */
 export function useTransferHistory(tokenId: bigint | undefined) {
   return useReadContract({

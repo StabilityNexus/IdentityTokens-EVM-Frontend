@@ -1,12 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  useAccount,
-  usePublicClient,
-  useWriteContract,
-  useWaitForTransactionReceipt,
-} from "wagmi";
+import { useAccount, usePublicClient, useWriteContract } from "wagmi";
 import { toHex, type ContractFunctionParameters, type Hash } from "viem";
 import {
   IDENTITY_SYSTEM_ADDRESS,
@@ -18,6 +13,7 @@ import {
 import { donationAmount } from "@/lib/devFee";
 import type { FieldUpdate, LinkUpdate } from "@/lib/profileData";
 import { useDevFee } from "@/hooks/useIdentityReads";
+import { useCheckedReceipt } from "./useCheckedReceipt";
 import {
   latestAttempt,
   offerStillMatches,
@@ -78,7 +74,7 @@ export function useCreateRootIdentity({ chainId }: { chainId?: number } = {}) {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash, chainId });
+  } = useCheckedReceipt({ hash: txHash, chainId });
 
   const write = async (displayName: string, donate: boolean) => {
     const call = {
@@ -117,7 +113,7 @@ export function useCreateToken() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useCheckedReceipt({ hash: txHash });
 
   const write = async (
     params: {
@@ -171,7 +167,7 @@ export function useAttestToken() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useCheckedReceipt({ hash: txHash });
 
   const write = async (
     tokenId: bigint,
@@ -214,7 +210,7 @@ export function useRevokeAttestation() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useCheckedReceipt({ hash: txHash });
 
   const write = async (tokenId: bigint, donate: boolean) => {
     const call = {
@@ -253,7 +249,7 @@ export function useFlagToken() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useCheckedReceipt({ hash: txHash });
 
   const write = async (tokenId: bigint, donate: boolean) => {
     const call = {
@@ -292,7 +288,7 @@ export function useBurnToken() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useCheckedReceipt({ hash: txHash });
 
   const write = async (tokenId: bigint, donate: boolean) => {
     const call = {
@@ -331,7 +327,7 @@ export function useTransferToken() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useCheckedReceipt({ hash: txHash });
 
   const write = async (
     tokenId: bigint,
@@ -411,7 +407,7 @@ function useProfileOfferWrite(
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({
+  } = useCheckedReceipt({
     hash: sent?.hash,
     chainId: sent?.chainId,
   });
@@ -530,7 +526,7 @@ export function useCreateProfile() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useCheckedReceipt({ hash: txHash });
 
   const write = async (
     data: ProfileMetadata,
@@ -573,7 +569,7 @@ export function useUpdateProfile() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useCheckedReceipt({ hash: txHash });
 
   const write = async (
     tokenId: bigint,
@@ -626,7 +622,7 @@ export function useDevFeeWrite() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useCheckedReceipt({ hash: txHash });
 
   const write = (call: DevFeeCall) => {
     writeContract({

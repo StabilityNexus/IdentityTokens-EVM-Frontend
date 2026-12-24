@@ -117,7 +117,7 @@ const CTASection = () => {
 
           <div className="flex items-center gap-2 md:gap-3">
             <Link
-              href="https://docs.stability.nexus/about-us/fund-us/donate"
+              href="https://docs.stability.nexus/stability-nexus/fund-us"
               target="_blank"
               rel="noopener noreferrer"
               className="transform opacity-50 transition-all hover:scale-110 hover:opacity-100"

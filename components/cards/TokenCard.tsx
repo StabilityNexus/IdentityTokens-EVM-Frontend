@@ -5,8 +5,9 @@ import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 import { TokenActions } from "./TokenActions";
 import { TokenMenu } from "./TokenMenu";
-import { TokenCardProps } from "@/lib/types";
-import { parseTokenId } from "@/lib/tokenId";
+import { ProfileOfferStatus } from "./ProfileOfferStatus";
+import { TOKEN_TYPE, type TokenCardProps } from "@/lib/types";
+import { parseTokenId, tokenTypeOf } from "@/lib/tokenId";
 import { truncateAddress } from "@/lib/helpers";
 
 export function TokenCard({
@@ -113,6 +114,13 @@ export function TokenCard({
           </div>
         )}
       </div>
+
+      {/* The holder's own profile token: its pending offer, if any */}
+      {variant === "home" &&
+        !readOnly &&
+        tokenTypeOf(id) === TOKEN_TYPE.PROFILE && (
+          <ProfileOfferStatus tokenId={id} />
+        )}
     </div>
   );
 }

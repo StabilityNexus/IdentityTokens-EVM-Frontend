@@ -9,11 +9,11 @@ import {
   IDENTITY_SYSTEM_ADDRESS,
 } from "@/lib/contracts";
 import {
+  bellItems,
   classify,
   fromAttestations,
+  keepNewest,
   loadState,
-  MAX_STORED,
-  mergeItems,
   saveState,
   scanLogs,
   staleReads,
@@ -106,17 +106,17 @@ async function scanNotifications(
     latest,
     { range: START_RANGE, budget: REQUEST_BUDGET }
   );
-  const stale = staleReads(logs, context, isFirstScan);
+  const stale = staleReads(logs, context);
   if (stale.wallet) onWalletChange();
   if (stale.profile) onProfileChange();
 
-  // Only the newest MAX_STORED are kept, so only those need a timestamp.
-  const found = logs
-    .flatMap((log) => {
+  // Only what is kept needs a timestamp.
+  const found = keepNewest(
+    logs.flatMap((log) => {
       const item = classify(log, context);
       return item ? [{ log, item }] : [];
     })
-    .slice(-MAX_STORED);
+  );
   const times = await blockTimes(
     client,
     found.map((entry) => entry.log)
@@ -124,6 +124,7 @@ async function scanNotifications(
   const items: AppNotification[] = found.map(({ log, item }) => ({
     ...item,
     at: times.get(log.blockNumber) ?? 0,
+    block: log.blockNumber.toString(),
   }));
 
   // A catch-up that ran out of budget leaves a row where the skipped blocks
@@ -216,10 +217,7 @@ export function useNotifications() {
         ? { ...item, tokenName: names.get(item.tokenId) || undefined }
         : item
     );
-    return mergeItems(
-      logItems,
-      fromAttestations(attesters.attesters, logItems)
-    );
+    return bellItems(logItems, fromAttestations(attesters.attesters, logItems));
   }, [scan.data?.items, tokenIds, details.data, attesters.attesters]);
   const newestAt = items[0]?.at ?? 0;
 

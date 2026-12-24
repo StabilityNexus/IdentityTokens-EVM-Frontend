@@ -3,16 +3,25 @@ import { formatTokenId, tokenTypeOf } from "./tokenId";
 import { readKey, writeKey } from "./storage";
 import { TOKEN_TYPE, type TokenAttester } from "./types";
 
-export type NotificationKind =
-  | "attested"
-  | "revoked"
-  | "received"
-  | "flagged"
-  | "autoFlagged"
-  | "attestedMoved"
-  | "devFee"
-  | "devFeeReceiver"
-  | "gap";
+const KINDS = [
+  "attested",
+  "revoked",
+  "received",
+  "accepted",
+  "profileOffered",
+  "profileOfferWithdrawn",
+  "offerAccepted",
+  "flagged",
+  "autoFlagged",
+  "attestedMoved",
+  "devFee",
+  "devFeeReceiver",
+  "gap",
+] as const;
+
+export type NotificationKind = (typeof KINDS)[number];
+
+const KNOWN_KINDS: ReadonlySet<string> = new Set(KINDS);
 
 /** One row in the bell's panel. Bigints are strings so it round-trips through JSON. */
 export interface AppNotification {
@@ -28,6 +37,8 @@ export interface AppNotification {
   actorName?: string;
   /** Flag count, or the new devFee */
   value?: string;
+  /** Block of the log behind it, as a decimal string; log items only */
+  block?: string;
 }
 
 /** The fields of a decoded IdentitySystem log that are read here. */
@@ -59,8 +70,9 @@ const lower = (value: unknown) => String(value).toLowerCase();
 /**
  * The notification a log makes for this wallet, without its time, or null.
  * The wallet's own actions never notify, except the global dev-fee notices,
- * which every viewer gets. Attestations come from contract state instead
- * (see `fromAttestations`), so their logs return null.
+ * which every viewer gets. Its own profile accept returns an `accepted` item,
+ * which is never listed (see `isShown`). Attestations come from contract
+ * state instead (see `fromAttestations`), so their logs return null.
  */
 export function classify(
   log: ContractLog,
@@ -83,12 +95,37 @@ export function classify(
     case "TokenTransferred": {
       const from = lower(args.from);
       const to = lower(args.to);
+      // A profile moves when its recipient accepts the offer: the recipient
+      // acted, so the old holder is the one told.
+      if (tokenTypeOf(BigInt(tokenId)) === TOKEN_TYPE.PROFILE) {
+        if (from === wallet) {
+          return { id, kind: "offerAccepted", tokenId, actor: to };
+        }
+        // The wallet's own accept. Not shown (see `isShown`), but like
+        // `received` it marks where the wallet's hold of the token starts.
+        if (to === wallet)
+          return { id, kind: "accepted", tokenId, actor: from };
+      }
       if (from === wallet) return null;
       if (to === wallet) return { id, kind: "received", tokenId, actor: from };
       if (attestedTokens.has(tokenId)) {
         return { id, kind: "attestedMoved", tokenId, actor: to };
       }
       return null;
+    }
+    case "ProfileTransferOffered":
+    case "ProfileTransferCancelled": {
+      const from = lower(args.from);
+      if (lower(args.to) !== wallet || from === wallet) return null;
+      return {
+        id,
+        kind:
+          log.eventName === "ProfileTransferOffered"
+            ? "profileOffered"
+            : "profileOfferWithdrawn",
+        tokenId,
+        actor: from,
+      };
     }
     case "TokenFlagged": {
       const flagger = lower(args.flagger);
@@ -169,27 +206,9 @@ export function touchesWallet(
 }
 
 /**
- * Which reads a scan's logs make stale. The wallet's reads loaded just before
- * the first scan, so they are current then. Profile reads (hasProfile,
- * pendingProfileTransfer, the offers) load separately and can predate an
- * event the first scan finds, so they are stale on any scan.
- */
-export function staleReads(
-  logs: readonly ContractLog[],
-  context: WalletContext,
-  isFirstScan: boolean
-): { wallet: boolean; profile: boolean } {
-  const touching = logs.filter((log) => touchesWallet(log, context));
-  return {
-    wallet: !isFirstScan && touching.length > 0,
-    profile: touching.some(movesProfile),
-  };
-}
-
-/**
  * Attestations given and revoked on the wallet's tokens, from contract state.
- * A token's attestations from before a stored `received` item are left out:
- * they happened while someone else held it.
+ * A token's attestations from before a stored `received` or `accepted` item
+ * are left out: they happened while someone else held it.
  */
 export function fromAttestations(
   attesters: readonly TokenAttester[],
@@ -197,7 +216,7 @@ export function fromAttestations(
 ): AppNotification[] {
   const receivedAt = new Map<string, number>();
   for (const { kind, tokenId, at } of logItems) {
-    if (kind === "received" && tokenId) {
+    if ((kind === "received" || kind === "accepted") && tokenId) {
       receivedAt.set(tokenId, Math.max(at, receivedAt.get(tokenId) ?? 0));
     }
   }
@@ -272,6 +291,75 @@ export async function scanLogs<T>(
   return { logs: chunks.reverse().flat(), skippedTo: null };
 }
 
+/**
+ * Without the withdrawals a new offer causes in the same transaction: offering
+ * a profile again to the same wallet emits ProfileTransferCancelled and then
+ * ProfileTransferOffered for it, and both rows share a time, so the open offer
+ * would read as withdrawn. Only a withdrawal before an offer of the same token
+ * in its transaction is dropped: one after it (a contract wallet offering and
+ * then cancelling in one transaction) is the last word and stays. Ids are
+ * `<tx hash>:<log index>`.
+ */
+export function dropReofferWithdrawals<
+  T extends Pick<AppNotification, "id" | "kind" | "tokenId">,
+>(items: readonly T[]): T[] {
+  const tx = (item: T) => item.id.slice(0, item.id.lastIndexOf(":"));
+  const index = (item: T) =>
+    Number(item.id.slice(item.id.lastIndexOf(":") + 1));
+  // The last offer's log index per transaction and token
+  const lastOffer = new Map<string, number>();
+  for (const item of items) {
+    if (item.kind !== "profileOffered") continue;
+    const key = `${tx(item)}|${item.tokenId}`;
+    lastOffer.set(key, Math.max(index(item), lastOffer.get(key) ?? -1));
+  }
+  return items.filter(
+    (item) =>
+      item.kind !== "profileOfferWithdrawn" ||
+      !(index(item) < (lastOffer.get(`${tx(item)}|${item.tokenId}`) ?? -1))
+  );
+}
+
+/**
+ * Whether an item is listed; `accepted` only dates the wallet's hold of a
+ * token.
+ */
+export function isShown(item: AppNotification): boolean {
+  // A kind this build doesn't know (written by a newer build to an older
+  // storage key) is skipped rather than rendered without an icon.
+  return item.kind !== "accepted" && KNOWN_KINDS.has(item.kind);
+}
+
+/**
+ * Which reads a scan's logs make stale: the wallet's when a log touches it,
+ * and profile reads (hasProfile, pendingProfileTransfer, the offers) when
+ * such a log also moves a profile. On the first scan too: the wallet's reads
+ * load just before it, but a transfer mined between those reads and the
+ * scan's head would otherwise leave them stale until something else refreshes
+ * them. The first scan runs once per device and wallet (or per tab when
+ * storage is blocked), so this costs one extra read at most.
+ */
+export function staleReads(
+  logs: readonly ContractLog[],
+  context: WalletContext
+): { wallet: boolean; profile: boolean } {
+  const touching = logs.filter((log) => touchesWallet(log, context));
+  return {
+    wallet: touching.length > 0,
+    profile: touching.some(movesProfile),
+  };
+}
+
+/**
+ * The bell's rows: log and attestation rows merged newest first, without the
+ * kinds that aren't listed (see `isShown`).
+ */
+export function bellItems(
+  ...lists: (readonly AppNotification[])[]
+): AppNotification[] {
+  return mergeItems(...lists).filter(isShown);
+}
+
 /** Items newer than the last time the panel was closed. */
 export function unreadCount(
   items: readonly AppNotification[],
@@ -287,7 +375,32 @@ export function mergeItems(
 ): AppNotification[] {
   const byId = new Map<string, AppNotification>();
   for (const item of lists.flat()) byId.set(item.id, item);
-  return [...byId.values()].sort((a, b) => b.at - a.at);
+  return [...byId.values()].sort(newestFirst);
+}
+
+/** Log index from a log item's `<tx hash>:<log index>` id. */
+const logIndexOf = (item: AppNotification) =>
+  Number(item.id.slice(item.id.lastIndexOf(":") + 1));
+
+/**
+ * By time, then (for log items in the same second) by block and log index, so
+ * of two events in one block the later one is on top, such as a cancel and a
+ * new offer sent one after the other. Items without a block (gap markers,
+ * attestations) go after log items of the same second, and the id settles any
+ * remaining tie, so the order is total.
+ */
+function newestFirst(a: AppNotification, b: AppNotification): number {
+  if (a.at !== b.at) return b.at - a.at;
+  if ((a.block === undefined) !== (b.block === undefined))
+    return a.block === undefined ? 1 : -1;
+  if (a.block !== undefined && b.block !== undefined) {
+    const ba = BigInt(a.block);
+    const bb = BigInt(b.block);
+    if (ba !== bb) return bb > ba ? 1 : -1;
+    const byLog = logIndexOf(b) - logIndexOf(a);
+    if (byLog !== 0) return byLog;
+  }
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
 /** One row's text, without the time. */
@@ -304,6 +417,14 @@ export function describe(item: AppNotification): string {
       return `${who} revoked their attestation on ${token}`;
     case "received":
       return `You received ${token} from ${who}`;
+    case "accepted":
+      return `You accepted ${token} from ${who}`;
+    case "profileOffered":
+      return `${who} offered you ${token}. Accept it on Home`;
+    case "profileOfferWithdrawn":
+      return `The offer of ${token} from ${who} was withdrawn`;
+    case "offerAccepted":
+      return `${who} accepted your offer of ${token}`;
     case "flagged":
       return `${who} flagged ${token}, ${item.value} ${item.value === "1" ? "flag" : "flags"} in total`;
     case "autoFlagged":
@@ -326,6 +447,94 @@ export function describe(item: AppNotification): string {
 /** Log-derived items kept per device; attestation items are rebuilt from state. */
 export const MAX_STORED = 100;
 
+/**
+ * The newest MAX_STORED of `entries` (newest first), plus each token's newest
+ * `received`/`accepted` item beyond them, for up to MAX_STORED more tokens.
+ * `fromAttestations` needs that item to date the wallet's hold of the token,
+ * so a run of newer rows, such as offers and withdrawals another wallet
+ * sends, must not push it out. The second bound keeps storage, rows and
+ * timestamp reads finite however many tokens are pushed to the wallet. A
+ * wallet with more received tokens than that loses the oldest ones' dating
+ * rows, so their attestations from before it held them can show in the bell.
+ */
+export function capStored<T>(
+  entries: readonly T[],
+  itemOf: (entry: T) => Pick<AppNotification, "kind" | "tokenId">
+): T[] {
+  const kept = entries.slice(0, MAX_STORED);
+  const dated = new Set<string>();
+  for (const entry of kept) {
+    const { kind, tokenId } = itemOf(entry);
+    if ((kind === "received" || kind === "accepted") && tokenId) {
+      dated.add(tokenId);
+    }
+  }
+  let extra = 0;
+  for (const entry of entries.slice(MAX_STORED)) {
+    if (extra >= MAX_STORED) break;
+    const { kind, tokenId } = itemOf(entry);
+    if ((kind === "received" || kind === "accepted") && tokenId) {
+      if (!dated.has(tokenId)) {
+        dated.add(tokenId);
+        kept.push(entry);
+        extra++;
+      }
+    }
+  }
+  return kept;
+}
+
+/** Offer and withdrawal rows kept at most, so they can't crowd out the rest. */
+export const OFFER_ROWS = 20;
+
+/**
+ * `entries` (newest first) with only the newest offer or withdrawal row per
+ * token, and at most OFFER_ROWS of them. A newer received or accepted row
+ * settles its token: the offer is done, so its older offer and withdrawal
+ * rows go too (an offer made after it still shows). Other wallets can offer profiles to
+ * this one at will, so without this they could push its flag and other rows
+ * out of the capped history.
+ */
+export function limitOfferRows<T>(
+  entries: readonly T[],
+  itemOf: (entry: T) => Pick<AppNotification, "kind" | "tokenId">
+): T[] {
+  const seen = new Set<string | undefined>();
+  const settled = new Set<string | undefined>();
+  return entries.filter((entry) => {
+    const { kind, tokenId } = itemOf(entry);
+    if (kind !== "profileOffered" && kind !== "profileOfferWithdrawn") {
+      if (kind === "received" || kind === "accepted") settled.add(tokenId);
+      return true;
+    }
+    if (settled.has(tokenId) || seen.has(tokenId) || seen.size >= OFFER_ROWS) {
+      return false;
+    }
+    seen.add(tokenId);
+    return true;
+  });
+}
+
+/**
+ * What a scan stores of its classified logs (oldest first, as read): the
+ * newest MAX_STORED after dropping re-offer withdrawals, plus the dating rows
+ * `capStored` keeps, still oldest first.
+ */
+export function keepNewest<
+  T extends { item: Pick<AppNotification, "id" | "kind" | "tokenId"> },
+>(classified: readonly T[]): T[] {
+  const kept = new Set(
+    dropReofferWithdrawals(classified.map((entry) => entry.item))
+  );
+  return capStored(
+    limitOfferRows(
+      classified.filter((entry) => kept.has(entry.item)).reverse(),
+      (entry) => entry.item
+    ),
+    (entry) => entry.item
+  ).reverse();
+}
+
 export interface NotificationState {
   /** Last block scanned, as a decimal string */
   cursor: string | null;
@@ -345,17 +554,55 @@ export function storageKey(
   contract: string,
   wallet: string | undefined
 ): string {
-  return `dit:notifications:v1:${chainId}:${contract.toLowerCase()}:${wallet?.toLowerCase() ?? "none"}`;
+  // v2: the profile offer kinds. A separate key keeps builds without them
+  // from reading those rows or advancing a cursor past events they can't
+  // classify.
+  return `dit:notifications:v2:${chainId}:${contract.toLowerCase()}:${wallet?.toLowerCase() ?? "none"}`;
 }
 
-export function loadState(key: string): NotificationState {
-  const raw = readKey(key);
-  if (!raw) return EMPTY_STATE;
+/**
+ * The states in memory too, for a browser that blocks storage (or a write
+ * that fails): without them every poll would be a first scan, re-reading all
+ * history and refreshing profile reads each time.
+ */
+const memoryStates = new Map<string, string>();
+
+function parseState(raw: string | null | undefined): NotificationState | null {
+  if (!raw) return null;
   try {
     return { ...EMPTY_STATE, ...(JSON.parse(raw) as NotificationState) };
   } catch {
-    return EMPTY_STATE;
+    return null;
   }
+}
+
+/** `stored` and `next` merged: the later cursor and read time, all items. */
+function mergeState(
+  stored: NotificationState,
+  next: Partial<NotificationState>
+): NotificationState {
+  return {
+    cursor: maxBlock(stored.cursor, next.cursor ?? null),
+    lastReadAt:
+      stored.lastReadAt === null || next.lastReadAt == null
+        ? (next.lastReadAt ?? stored.lastReadAt)
+        : Math.max(stored.lastReadAt, next.lastReadAt),
+    items: capStored(
+      limitOfferRows(
+        mergeItems(stored.items, next.items ?? []),
+        (item) => item
+      ),
+      (item) => item
+    ),
+  };
+}
+
+/** What storage and this tab's memory hold for `key`, merged. */
+export function loadState(key: string): NotificationState {
+  const stored = parseState(readKey(key));
+  const remembered = parseState(memoryStates.get(key));
+  if (!stored || !remembered) return stored ?? remembered ?? EMPTY_STATE;
+  return mergeState(stored, remembered);
 }
 
 /** Merges `next` into what's stored, so two open tabs don't undo each other. */
@@ -363,16 +610,10 @@ export function saveState(
   key: string,
   next: Partial<NotificationState>
 ): NotificationState {
-  const stored = loadState(key);
-  const merged: NotificationState = {
-    cursor: maxBlock(stored.cursor, next.cursor ?? null),
-    lastReadAt:
-      stored.lastReadAt === null || next.lastReadAt == null
-        ? (next.lastReadAt ?? stored.lastReadAt)
-        : Math.max(stored.lastReadAt, next.lastReadAt),
-    items: mergeItems(stored.items, next.items ?? []).slice(0, MAX_STORED),
-  };
-  writeKey(key, JSON.stringify(merged));
+  const merged = mergeState(loadState(key), next);
+  const raw = JSON.stringify(merged);
+  memoryStates.set(key, raw);
+  writeKey(key, raw);
   return merged;
 }
 

@@ -9,7 +9,10 @@ import {
   FiClock,
   FiDownload,
   FiFlag,
+  FiGift,
   FiHeart,
+  FiSlash,
+  FiUserCheck,
   FiXCircle,
 } from "react-icons/fi";
 import type { IconType } from "react-icons";
@@ -24,6 +27,10 @@ const ICONS: Record<NotificationKind, IconType> = {
   attested: FiCheckCircle,
   revoked: FiXCircle,
   received: FiDownload,
+  accepted: FiDownload,
+  profileOffered: FiGift,
+  profileOfferWithdrawn: FiSlash,
+  offerAccepted: FiUserCheck,
   flagged: FiFlag,
   autoFlagged: FiAlertTriangle,
   attestedMoved: FiArrowRight,

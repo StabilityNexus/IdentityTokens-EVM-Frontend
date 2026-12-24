@@ -1,13 +1,23 @@
 // Self-check for lib/notifications.ts — run with `npm run check:notifications`.
 import assert from "node:assert/strict";
 import {
+  MAX_STORED,
+  bellItems,
+  capStored,
   classify,
+  dropReofferWithdrawals,
   fromAttestations,
+  isShown,
+  keepNewest,
+  limitOfferRows,
+  loadState,
+  OFFER_ROWS,
   mergeItems,
   movesProfile,
   saveState,
   scanLogs,
   staleReads,
+  storageKey,
   touchesWallet,
   unreadCount,
 } from "../lib/notifications.ts";
@@ -40,8 +50,6 @@ const log = (eventName, args) => ({
 const kind = (l, c = ctx) => classify(l, c)?.kind ?? null;
 const transfer = (tokenId, from, to) =>
   log("TokenTransferred", { tokenId, from, to });
-const offer = (eventName, from, to) =>
-  log(eventName, { tokenId: PROFILE, from, to });
 
 // Each kind; the wallet's own actions never notify.
 assert.equal(kind(transfer(OTHER, ALICE, ME)), "received");
@@ -73,6 +81,37 @@ assert.equal(
 );
 assert.equal(kind(log("DevFeeSet", { devFee: 50n })), "devFee");
 
+// Profile offers: the recipient hears of offers and withdrawals by others.
+const offer = (eventName, from, to) =>
+  log(eventName, { tokenId: PROFILE, from, to });
+assert.equal(
+  kind(offer("ProfileTransferOffered", ALICE, ME)),
+  "profileOffered"
+);
+assert.equal(
+  kind(offer("ProfileTransferCancelled", ALICE, ME)),
+  "profileOfferWithdrawn"
+);
+assert.equal(kind(offer("ProfileTransferOffered", ME, ALICE)), null);
+assert.equal(kind(offer("ProfileTransferCancelled", ME, ALICE)), null);
+assert.equal(kind(offer("ProfileTransferOffered", ALICE, BOB)), null);
+// A profile moves on the recipient's accept: the old holder is told, and the
+// recipient's own accept is kept only to date its hold, never listed.
+assert.equal(kind(transfer(PROFILE, ME, ALICE)), "offerAccepted");
+assert.equal(classify(transfer(PROFILE, ME, ALICE), ctx).actor, ALICE);
+const accepted = classify(transfer(PROFILE, ALICE, ME), ctx);
+assert.equal(accepted.kind, "accepted");
+assert.equal(isShown(accepted), false);
+assert.equal(isShown({ id: "r", kind: "received", at: 0 }), true);
+assert.equal(kind(transfer(PROFILE, ALICE, BOB)), null);
+// A profile the wallet attests still reports moving between two others.
+assert.equal(
+  kind(transfer(PROFILE, ALICE, BOB), {
+    ...ctx,
+    attestedTokens: new Set([String(PROFILE)]),
+  }),
+  "attestedMoved"
+);
 // A profile minted or burned refreshes profile reads too (hasProfile).
 assert.equal(
   movesProfile(log("TokenBurned", { tokenId: PROFILE, rootId: 1n })),
@@ -132,6 +171,108 @@ assert.equal(
   false
 );
 
+// Each token's newest received/accepted marker survives a flood of newer rows.
+{
+  const marker = { id: "m", kind: "accepted", at: 1, tokenId: "777" };
+  const older = { id: "m0", kind: "accepted", at: 0, tokenId: "777" };
+  const flood = Array.from({ length: MAX_STORED + 20 }, (_, i) => ({
+    id: `o${i}`,
+    kind: "profileOffered",
+    at: 1000 - i,
+    tokenId: "888",
+  }));
+  const kept = capStored([...flood, marker, older], (item) => item);
+  assert.equal(kept.length, MAX_STORED + 1);
+  assert.ok(kept.includes(marker));
+  assert.ok(!kept.includes(older), "only the newest marker per token");
+  // Within the cap nothing extra is added.
+  assert.equal(capStored([marker, older], (item) => item).length, 2);
+}
+
+// Items at the same time: the later block, then the later log, comes first.
+{
+  const at = 100;
+  const sorted = mergeItems([
+    { id: "0x1:0", kind: "profileOfferWithdrawn", at, block: "5" },
+    { id: "0x2:3", kind: "profileOffered", at, block: "5" },
+    { id: "0x3:0", kind: "profileOffered", at, block: "4" },
+    { id: "0x4:1", kind: "devFee", at: 101 },
+  ]);
+  assert.deepEqual(
+    sorted.map((i) => i.id),
+    ["0x4:1", "0x2:3", "0x1:0", "0x3:0"]
+  );
+}
+
+// A blockless item (gap marker, attestation) in the same second goes after the
+// log items, whatever the input order, so the comparator stays consistent.
+{
+  const at = 100;
+  const rows = [
+    { id: "0x3:0", kind: "profileOffered", at, block: "4" },
+    { id: "gap-1", kind: "gap", at },
+    { id: "0x5:0", kind: "profileOffered", at, block: "5" },
+  ];
+  for (const order of [
+    [0, 1, 2],
+    [2, 1, 0],
+    [1, 0, 2],
+    [1, 2, 0],
+  ]) {
+    assert.deepEqual(
+      mergeItems(order.map((i) => rows[i])).map((i) => i.id),
+      ["0x5:0", "0x3:0", "gap-1"]
+    );
+  }
+}
+// Among blockless items in the same second, the id decides, after every log
+// item, whatever the input order.
+for (const order of [
+  ["gap:9", "att:1", "0x2:0"],
+  ["0x2:0", "gap:9", "att:1"],
+  ["att:1", "0x2:0", "gap:9"],
+]) {
+  const rows = {
+    "gap:9": { id: "gap:9", kind: "gap", at: 7 },
+    "att:1": { id: "att:1", kind: "attested", at: 7 },
+    "0x2:0": { id: "0x2:0", kind: "received", at: 7, block: "3" },
+  };
+  assert.deepEqual(
+    mergeItems(order.map((id) => rows[id])).map((i) => i.id),
+    ["0x2:0", "att:1", "gap:9"]
+  );
+}
+
+// Re-offering to the same wallet: the withdrawal in that same transaction is
+// dropped, so the open offer doesn't read as withdrawn; others stay.
+{
+  const tx = "0xaaa";
+  const withdrawn = {
+    id: `${tx}:0`,
+    kind: "profileOfferWithdrawn",
+    tokenId: "1",
+  };
+  const offered = { id: `${tx}:1`, kind: "profileOffered", tokenId: "1" };
+  const otherTx = {
+    id: "0xbbb:0",
+    kind: "profileOfferWithdrawn",
+    tokenId: "1",
+  };
+  const otherToken = {
+    id: `${tx}:2`,
+    kind: "profileOfferWithdrawn",
+    tokenId: "2",
+  };
+  assert.deepEqual(
+    dropReofferWithdrawals([withdrawn, offered, otherTx, otherToken]).map(
+      (i) => i.id
+    ),
+    [offered.id, otherTx.id, otherToken.id]
+  );
+}
+
+// A kind this build doesn't know (from another build's storage) is skipped.
+assert.equal(isShown({ id: "u", kind: "someFutureKind", at: 0 }), false);
 // Profile offers and moves refresh profile reads; other tokens' moves and
 // flags don't.
 assert.equal(movesProfile(transfer(PROFILE, ALICE, BOB)), true);
@@ -225,6 +366,17 @@ assert.deepEqual(
   [["revoked", 30]]
 );
 
+// An accepted profile's earlier attestations are dropped the same way.
+assert.deepEqual(
+  kindsAt(
+    fromAttestations(
+      [attestation(10n, 0n), attestation(20n, 30n)],
+      [{ ...received, kind: "accepted" }]
+    )
+  ),
+  [["revoked", 30]]
+);
+
 // Newest first, one per id; unread counts items after lastReadAt.
 const items = mergeItems(
   [
@@ -310,35 +462,326 @@ assert.deepEqual(
   ["y", "x"]
 );
 
-// Which reads a scan makes stale: the wallet's reads loaded just before the
-// first scan, so only profile reads are refreshed then; later scans refresh
-// both. A profile moving or offered between two other wallets refreshes none.
+// Across scans too, stored rows are capped at MAX_STORED, and a token's newest
+// received/accepted row outlives the cap (it dates the wallet's hold).
+{
+  saveState("cap", {
+    items: [{ id: "0x1:0", kind: "received", tokenId: "7", at: 1 }],
+  });
+  const newer = Array.from({ length: MAX_STORED + 20 }, (_, i) => ({
+    id: `0x${(i + 2).toString(16)}:0`,
+    kind: "devFee",
+    at: i + 2,
+  }));
+  const capped = saveState("cap", { items: newer });
+  assert.equal(capped.items.length, MAX_STORED + 1);
+  assert.equal(capped.items[0].at, MAX_STORED + 21);
+  assert.equal(capped.items[MAX_STORED - 1].at, 22);
+  assert.equal(capped.items.at(-1).id, "0x1:0");
+  assert.equal(JSON.parse(store.get("cap")).items.length, MAX_STORED + 1);
+}
+
+// The bell's storage key: v2, lowercase addresses, "none" without a wallet.
+assert.equal(
+  storageKey(11155111, "0xABCdef", "0xAA00BB"),
+  "dit:notifications:v2:11155111:0xabcdef:0xaa00bb"
+);
+assert.equal(
+  storageKey(1, "0xAB", undefined),
+  "dit:notifications:v2:1:0xab:none"
+);
+
+// Remaining ties are settled by id, so the order doesn't depend on input order.
+for (const input of [
+  ["b", "a"],
+  ["a", "b"],
+]) {
+  assert.deepEqual(
+    mergeItems(input.map((id) => ({ id, kind: "gap", at: 5 }))).map(
+      (i) => i.id
+    ),
+    ["a", "b"]
+  );
+}
+assert.deepEqual(
+  mergeItems([
+    { id: "0xb:1", kind: "received", at: 5, block: "9" },
+    { id: "0xa:1", kind: "received", at: 5, block: "9" },
+  ]).map((i) => i.id),
+  ["0xa:1", "0xb:1"]
+);
+
+// Which reads a scan makes stale: the wallet's when a log touches it (first
+// scan included: a transfer can land between the wallet's reads and the
+// scan), and profile reads when that log also moves a profile.
 {
   const offered = offer("ProfileTransferOffered", ALICE, ME);
-  assert.deepEqual(staleReads([offered], ctx, true), {
-    wallet: false,
-    profile: true,
-  });
-  assert.deepEqual(staleReads([offered], ctx, false), {
-    wallet: true,
-    profile: true,
-  });
-  assert.deepEqual(staleReads([transfer(OTHER, ALICE, ME)], ctx, false), {
+  assert.deepEqual(staleReads([offered], ctx), { wallet: true, profile: true });
+  assert.deepEqual(staleReads([transfer(OTHER, ALICE, ME)], ctx), {
     wallet: true,
     profile: false,
   });
-  assert.deepEqual(staleReads([transfer(OTHER, ALICE, BOB)], ctx, false), {
+  assert.deepEqual(staleReads([transfer(MINE, ME, ALICE)], ctx), {
+    wallet: true,
+    profile: false,
+  });
+  assert.deepEqual(staleReads([transfer(OTHER, ALICE, BOB)], ctx), {
     wallet: false,
     profile: false,
   });
-  assert.deepEqual(staleReads([transfer(PROFILE, ALICE, BOB)], ctx, false), {
+  // A profile moving or offered between two other wallets changes none of
+  // this wallet's reads.
+  assert.deepEqual(staleReads([transfer(PROFILE, ALICE, BOB)], ctx), {
     wallet: false,
     profile: false,
   });
   assert.deepEqual(
-    staleReads([offer("ProfileTransferOffered", ALICE, BOB)], ctx, false),
+    staleReads([offer("ProfileTransferOffered", ALICE, BOB)], ctx),
     { wallet: false, profile: false }
   );
+}
+
+// A scan stores the newest MAX_STORED rows, still oldest first, so a first
+// scan over a long history keeps its latest activity.
+{
+  const classified = Array.from({ length: MAX_STORED + 50 }, (_, i) => ({
+    log: i,
+    item: { id: `0x${i.toString(16)}:0`, kind: "attestedMoved", at: i },
+  }));
+  const kept = keepNewest(classified).map((entry) => entry.log);
+  assert.equal(kept.length, MAX_STORED);
+  assert.equal(kept[0], 50);
+  assert.equal(kept.at(-1), MAX_STORED + 49);
+  // Re-offer withdrawals are dropped before the cap.
+  const reoffer = [
+    {
+      log: "w",
+      item: { id: "0xa:0", kind: "profileOfferWithdrawn", tokenId: "1" },
+    },
+    { log: "o", item: { id: "0xa:1", kind: "profileOffered", tokenId: "1" } },
+  ];
+  assert.deepEqual(
+    keepNewest(reoffer).map((entry) => entry.log),
+    ["o"]
+  );
+}
+
+// The bell lists only the kinds it shows.
+assert.deepEqual(
+  bellItems(
+    [
+      { id: "0x1:0", kind: "received", at: 3 },
+      { id: "0x2:0", kind: "accepted", at: 2 },
+      { id: "0x3:0", kind: "fromANewerBuild", at: 1 },
+    ],
+    [{ id: "att:1", kind: "attested", at: 4 }]
+  ).map((item) => item.id),
+  ["att:1", "0x1:0"]
+);
+
+// The dating rows kept beyond the cap are bounded too: tokens pushed to the
+// wallet without limit can't grow storage, rows or timestamp reads.
+{
+  const received = Array.from({ length: 2000 }, (_, i) => ({
+    id: `0x${(i + 1).toString(16)}:0`,
+    kind: "received",
+    tokenId: String(20000000100n + BigInt(i)),
+    at: 2000 - i, // newest first
+  }));
+  const capped = capStored(received, (item) => item);
+  assert.equal(capped.length, 2 * MAX_STORED);
+  assert.equal(capped[0].at, 2000);
+  assert.equal(capped.at(-1).at, 2000 - 2 * MAX_STORED + 1);
+  // and through saveState
+  delete globalThis.window;
+  const saved = saveState("many", { items: received });
+  assert.equal(saved.items.length, 2 * MAX_STORED);
+}
+
+// A browser that blocks storage keeps the state in memory, so the next scan
+// isn't a first scan again; a failed write doesn't lose newer items either.
+{
+  const blocked = () => {
+    throw new Error("blocked");
+  };
+  globalThis.window = { localStorage: { getItem: blocked, setItem: blocked } };
+  assert.equal(loadState("blocked").cursor, null);
+  saveState("blocked", {
+    cursor: "500",
+    items: [{ id: "0x1:0", kind: "devFee", at: 1 }],
+  });
+  assert.equal(loadState("blocked").cursor, "500");
+  assert.equal(loadState("blocked").items.length, 1);
+  // Storage holding an older copy that a later write couldn't replace
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) =>
+        k === "quota"
+          ? JSON.stringify({
+              cursor: "50",
+              lastReadAt: null,
+              items: [{ id: "0xa:0", kind: "devFee", at: 1 }],
+            })
+          : null,
+      setItem: blocked,
+    },
+  };
+  saveState("quota", {
+    cursor: "100",
+    items: [{ id: "0xb:0", kind: "devFee", at: 2 }],
+  });
+  const state = loadState("quota");
+  assert.equal(state.cursor, "100");
+  assert.deepEqual(
+    state.items.map((i) => i.id),
+    ["0xb:0", "0xa:0"]
+  );
+  delete globalThis.window;
+}
+
+// A withdrawal is dropped only when an offer of the same token follows it in
+// its transaction (a re-offer); an offer then a cancel in one transaction
+// (a contract wallet) keeps the withdrawal.
+{
+  const row = (id, kind) => ({ id, kind, tokenId: "1" });
+  assert.deepEqual(
+    dropReofferWithdrawals([
+      row("0xa:0", "profileOfferWithdrawn"),
+      row("0xa:1", "profileOffered"),
+    ]).map((i) => i.id),
+    ["0xa:1"]
+  );
+  assert.deepEqual(
+    dropReofferWithdrawals([
+      row("0xa:1", "profileOffered"),
+      row("0xa:2", "profileOfferWithdrawn"),
+    ]).map((i) => i.id),
+    ["0xa:1", "0xa:2"]
+  );
+  // withdraw, re-offer, withdraw: only the first goes
+  assert.deepEqual(
+    dropReofferWithdrawals([
+      row("0xa:0", "profileOfferWithdrawn"),
+      row("0xa:1", "profileOffered"),
+      row("0xa:2", "profileOfferWithdrawn"),
+    ]).map((i) => i.id),
+    ["0xa:1", "0xa:2"]
+  );
+}
+
+// Two tabs: this tab's memory holds an older state than the storage another
+// tab wrote since; loading gives the newer cursor, read time and all items.
+{
+  const store2 = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) => store2.get(k) ?? null,
+      setItem: (k, v) => store2.set(k, v),
+    },
+  };
+  saveState("tabs", {
+    cursor: "100",
+    items: [{ id: "0x1:0", kind: "devFee", at: 1 }],
+  });
+  store2.set(
+    "tabs",
+    JSON.stringify({
+      cursor: "200",
+      lastReadAt: 7,
+      items: [
+        { id: "0x2:0", kind: "devFee", at: 2 },
+        { id: "0x1:0", kind: "devFee", at: 1 },
+      ],
+    })
+  );
+  const state = loadState("tabs");
+  assert.equal(state.cursor, "200");
+  assert.equal(state.lastReadAt, 7);
+  assert.deepEqual(
+    state.items.map((i) => i.id),
+    ["0x2:0", "0x1:0"]
+  );
+  delete globalThis.window;
+}
+
+// Offer and withdrawal rows can't crowd a flag out of the capped history:
+// one row per token, at most OFFER_ROWS of them.
+{
+  const flagged = { id: "0x1:0", kind: "flagged", tokenId: "5", at: 1 };
+  const offers = Array.from({ length: 150 }, (_, i) => ({
+    id: `0x${(i + 2).toString(16)}:0`,
+    kind: i % 2 ? "profileOffered" : "profileOfferWithdrawn",
+    tokenId: String(30000000000n + BigInt(i % 40)),
+    at: i + 2,
+  }));
+  globalThis.window = undefined;
+  const saved = saveState("crowd", { items: [flagged, ...offers] });
+  assert.ok(
+    saved.items.some((i) => i.id === "0x1:0"),
+    "flag kept"
+  );
+  const offerRows = saved.items.filter((i) => i.kind !== "flagged");
+  assert.equal(offerRows.length, OFFER_ROWS);
+  assert.equal(new Set(offerRows.map((i) => i.tokenId)).size, OFFER_ROWS);
+  // the newest row per token is the one kept
+  assert.equal(offerRows[0].at, 151);
+  assert.deepEqual(
+    limitOfferRows(
+      [
+        { kind: "profileOffered", tokenId: "1" },
+        { kind: "profileOfferWithdrawn", tokenId: "1" },
+        { kind: "received", tokenId: "1" },
+      ],
+      (i) => i
+    ).map((i) => i.kind),
+    ["profileOffered", "received"]
+  );
+  delete globalThis.window;
+}
+
+// Once the wallet accepts an offered profile, the offer row goes: the bell
+// no longer tells it to accept. An offer made after the accept still shows.
+{
+  const offered = { id: "0x1:0", kind: "profileOffered", tokenId: "7", at: 1 };
+  const accepted = { id: "0x2:0", kind: "accepted", tokenId: "7", at: 2 };
+  assert.deepEqual(
+    bellItems(limitOfferRows(mergeItems([offered, accepted]), (i) => i)).map(
+      (i) => i.id
+    ),
+    []
+  );
+  const again = { id: "0x3:0", kind: "profileOffered", tokenId: "7", at: 3 };
+  assert.deepEqual(
+    limitOfferRows(mergeItems([offered, accepted, again]), (i) => i).map(
+      (i) => i.id
+    ),
+    ["0x3:0", "0x2:0"]
+  );
+  // and through a scan, oldest first as read
+  const scanned = keepNewest([
+    { log: "o", item: offered },
+    { log: "a", item: accepted },
+  ]).map((entry) => entry.log);
+  assert.deepEqual(scanned, ["a"]);
+}
+
+// Offers flooding one scan can't push a flag out either.
+{
+  const flagged = {
+    log: "flag",
+    item: { id: "0x1:0", kind: "flagged", tokenId: "5" },
+  };
+  const offers = Array.from({ length: 150 }, (_, i) => ({
+    log: i,
+    item: {
+      id: `0x${(i + 2).toString(16)}:0`,
+      kind: "profileOffered",
+      tokenId: String(30000000000n + BigInt(i)),
+    },
+  }));
+  const kept = keepNewest([flagged, ...offers]).map((entry) => entry.log);
+  assert.ok(kept.includes("flag"), "flag kept");
+  assert.equal(kept.length, OFFER_ROWS + 1);
 }
 
 console.log("notifications: all checks passed");

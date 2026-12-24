@@ -1,10 +1,10 @@
 import { foundry, sepolia } from "wagmi/chains";
 
 export const IDENTITY_SYSTEM_ADDRESS =
-  "0x15253A56CD3EbC2893914C2139094dc92a42c016" as const;
+  "0x8C1940e044B4e2f63E36B1c1312DdeE3Af9e5b8b" as const;
 
 export const PROFILE_SYSTEM_ADDRESS =
-  "0x17dc6AA09432d61ca630b523DAF01fB2b98Bd58D" as const;
+  "0xD09656B0E65dcf9Eb58d802c3A731Ae5008AE63F" as const;
 
 /**
  * Block IdentitySystem was deployed in, per chain; update it together with the
@@ -12,7 +12,7 @@ export const PROFILE_SYSTEM_ADDRESS =
  */
 export const DEPLOY_BLOCKS: Partial<Record<number, bigint>> = {
   [foundry.id]: 0n,
-  [sepolia.id]: 11_934_008n,
+  [sepolia.id]: 12_384_330n,
 };
 
 export * from "./types.responses";

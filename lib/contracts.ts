@@ -22,13 +22,15 @@ const ANVIL_PROFILE_SYSTEM_ADDRESS =
  */
 export function deploymentAddress(
   value: string | undefined,
-  fallback: Address
+  fallback: Address,
+  envName: string
 ): Address {
-  if (!value) return fallback;
-  if (!isAddress(value)) {
-    throw new Error(`Invalid contract address in .env: ${value}`);
+  const trimmed = value?.trim();
+  if (!trimmed) return fallback;
+  if (!isAddress(trimmed)) {
+    throw new Error(`Invalid contract address for ${envName}: ${trimmed}`);
   }
-  return value;
+  return trimmed;
 }
 
 export interface SystemAddresses {
@@ -45,11 +47,13 @@ export const SYSTEM_ADDRESSES: Partial<Record<number, SystemAddresses>> = {
   [foundry.id]: {
     identity: deploymentAddress(
       process.env.NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS,
-      ANVIL_IDENTITY_SYSTEM_ADDRESS
+      ANVIL_IDENTITY_SYSTEM_ADDRESS,
+      "NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS"
     ),
     profile: deploymentAddress(
       process.env.NEXT_PUBLIC_PROFILE_SYSTEM_ADDRESS,
-      ANVIL_PROFILE_SYSTEM_ADDRESS
+      ANVIL_PROFILE_SYSTEM_ADDRESS,
+      "NEXT_PUBLIC_PROFILE_SYSTEM_ADDRESS"
     ),
   },
   [sepolia.id]: {

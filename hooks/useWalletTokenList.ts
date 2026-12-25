@@ -5,6 +5,7 @@ import {
   useMultipleAttesters,
   useMultipleTokenDetails,
 } from "./useIdentityReads";
+import { SOCIALS_TYPE } from "@/lib/credentialType";
 import { attestationStatus, formatExpiry } from "@/lib/helpers";
 import { formatTokenId, tokenTypeOf } from "@/lib/tokenId";
 import { TOKEN_TYPE, UITokenData } from "@/lib/types";
@@ -94,7 +95,7 @@ export function useWalletTokenList(tokenIds: readonly bigint[]) {
 
   /** Tokens minted with the Socials token type. */
   const socialTokens = tokens.filter(
-    (t) => t.type.trim().toLowerCase() === "socials"
+    (t) => t.type.trim().toLowerCase() === SOCIALS_TYPE.value
   ).length;
 
   return {

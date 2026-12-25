@@ -24,7 +24,6 @@ import { TOUR_TARGETS } from "@/lib/tour";
 import { truncateAddress } from "@/lib/helpers";
 import { useConnectModal } from "@/hooks/useConnectModal";
 import { useIsMounted } from "@/hooks/useIsMounted";
-import copyMessages from "@/messages/en/wallet-copy.json";
 
 const TRIGGER_CLASSES =
   "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white/60 transition-all duration-200 hover:bg-white/5 hover:text-white focus:outline-none sm:h-10 sm:w-10";
@@ -40,9 +39,7 @@ export function WalletCenter() {
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">(
     "idle"
   );
-  const [copyAnnouncement, setCopyAnnouncement] = useState("");
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const announceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useIsMounted();
 
   const connected = mounted && isConnected;
@@ -52,22 +49,8 @@ export function WalletCenter() {
       if (copyTimeoutRef.current) {
         clearTimeout(copyTimeoutRef.current);
       }
-      if (announceTimeoutRef.current) {
-        clearTimeout(announceTimeoutRef.current);
-      }
     };
   }, []);
-
-  const announceCopyResult = (message: string) => {
-    if (announceTimeoutRef.current) {
-      clearTimeout(announceTimeoutRef.current);
-    }
-    setCopyAnnouncement("");
-    announceTimeoutRef.current = setTimeout(() => {
-      setCopyAnnouncement(message);
-      announceTimeoutRef.current = null;
-    }, 100);
-  };
 
   const scheduleCopyReset = () => {
     if (copyTimeoutRef.current) {
@@ -75,7 +58,6 @@ export function WalletCenter() {
     }
     copyTimeoutRef.current = setTimeout(() => {
       setCopyStatus("idle");
-      setCopyAnnouncement("");
       copyTimeoutRef.current = null;
     }, 2000);
   };
@@ -86,15 +68,18 @@ export function WalletCenter() {
     try {
       await navigator.clipboard.writeText(address);
       setCopyStatus("copied");
-      announceCopyResult(copyMessages.announcements.copied);
     } catch {
       setCopyStatus("error");
-      announceCopyResult(copyMessages.announcements.error);
     }
     scheduleCopyReset();
   };
 
-  const copyLabel = copyMessages.labels[copyStatus];
+  const copyLabel =
+    copyStatus === "copied"
+      ? "Copied!"
+      : copyStatus === "error"
+        ? "Failed to copy"
+        : "Copy address";
 
   // Disconnect first, then open the picker once the wallet is actually cleared.
   const handleSwitchWallet = async () => {
@@ -161,7 +146,11 @@ export function WalletCenter() {
             )}
           </button>
           <span className="sr-only" role="status" aria-live="polite">
-            {copyAnnouncement}
+            {copyStatus === "copied"
+              ? "Address copied"
+              : copyStatus === "error"
+                ? "Failed to copy address"
+                : ""}
           </span>
         </div>
 

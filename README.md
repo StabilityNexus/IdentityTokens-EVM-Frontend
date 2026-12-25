@@ -216,7 +216,7 @@ Running a local Anvil node allows you to test transactions instantly with 10,000
 To interact with already minted tokens and state on Sepolia without paying testnet gas, fork Sepolia locally:
 
 ```bash
-anvil --fork-url https://ethereum-sepolia-rpc.publicnode.com
+anvil --fork-url https://ethereum-sepolia-rpc.publicnode.com --chain-id 31337
 ```
 
 Set the official Sepolia contract addresses in `.env.local` (see `.env.example`), and point MetaMask to `http://127.0.0.1:8545` (Chain ID `31337`). The env overrides apply to the Foundry chain, so the fork uses Sepolia state while `/claim` still targets the official Sepolia deployment.

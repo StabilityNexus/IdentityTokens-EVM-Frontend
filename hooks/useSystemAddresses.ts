@@ -1,6 +1,6 @@
 "use client";
 
-import { useChainId } from "wagmi";
+import { useAccount, useChainId } from "wagmi";
 import { SYSTEM_ADDRESSES, type SystemAddresses } from "@/lib/contracts";
 
 /**
@@ -11,8 +11,9 @@ import { SYSTEM_ADDRESSES, type SystemAddresses } from "@/lib/contracts";
 export function useSystemAddresses(
   chainId?: number
 ): SystemAddresses | undefined {
-  const connectedChainId = useChainId();
-  return SYSTEM_ADDRESSES[chainId ?? connectedChainId];
+  const { chainId: accountChainId } = useAccount();
+  const configuredChainId = useChainId();
+  return SYSTEM_ADDRESSES[chainId ?? accountChainId ?? configuredChainId];
 }
 
 /** IdentitySystem address for a chain, or undefined when it has no deployment. */

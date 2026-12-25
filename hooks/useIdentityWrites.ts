@@ -94,7 +94,7 @@ function useDeployedContract<T extends Address | undefined>(
     writeContract,
     txHash,
     isPending,
-    error: error ?? deploymentError,
+    error: deploymentError ?? error,
     reset: resetWrite,
     ensureDeployed,
     variables,
@@ -143,16 +143,17 @@ export function useCreateRootIdentity({ chainId }: { chainId?: number } = {}) {
 
 /** Create a new identity token */
 export function useCreateToken() {
+  const { chainId } = useAccount();
   const identity = useIdentitySystemAddress();
   const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
     useDeployedContract(identity, "IdentitySystem");
-  const { donationFor, isPreparing } = useDonation();
+  const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useWaitForTransactionReceipt({ hash: txHash, chainId });
 
   const write = async (
     params: {
@@ -177,7 +178,7 @@ export function useCreateToken() {
         params.validUntil,
       ],
     } as const;
-    writeContract({ ...call, value: await donationFor(call, donate) });
+    writeContract({ ...call, chainId, value: await donationFor(call, donate) });
   };
 
   return {
@@ -194,16 +195,17 @@ export function useCreateToken() {
 
 /** Attest a token with a user-selected duration (in seconds) */
 export function useAttestToken() {
+  const { chainId } = useAccount();
   const identity = useIdentitySystemAddress();
   const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
     useDeployedContract(identity, "IdentitySystem");
-  const { donationFor, isPreparing } = useDonation();
+  const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useWaitForTransactionReceipt({ hash: txHash, chainId });
 
   const write = async (
     tokenId: bigint,
@@ -217,7 +219,7 @@ export function useAttestToken() {
       functionName: "attestToken",
       args: [tokenId, durationSeconds],
     } as const;
-    writeContract({ ...call, value: await donationFor(call, donate) });
+    writeContract({ ...call, chainId, value: await donationFor(call, donate) });
   };
 
   return {
@@ -234,16 +236,17 @@ export function useAttestToken() {
 
 /** Revoke your active attestation on a token */
 export function useRevokeAttestation() {
+  const { chainId } = useAccount();
   const identity = useIdentitySystemAddress();
   const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
     useDeployedContract(identity, "IdentitySystem");
-  const { donationFor, isPreparing } = useDonation();
+  const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useWaitForTransactionReceipt({ hash: txHash, chainId });
 
   const write = async (tokenId: bigint, donate: boolean) => {
     if (!ensureDeployed(identity)) return;
@@ -253,7 +256,7 @@ export function useRevokeAttestation() {
       functionName: "revokeAttestation",
       args: [tokenId],
     } as const;
-    writeContract({ ...call, value: await donationFor(call, donate) });
+    writeContract({ ...call, chainId, value: await donationFor(call, donate) });
   };
 
   return {
@@ -270,16 +273,17 @@ export function useRevokeAttestation() {
 
 /** Flag a token */
 export function useFlagToken() {
+  const { chainId } = useAccount();
   const identity = useIdentitySystemAddress();
   const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
     useDeployedContract(identity, "IdentitySystem");
-  const { donationFor, isPreparing } = useDonation();
+  const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useWaitForTransactionReceipt({ hash: txHash, chainId });
 
   const write = async (tokenId: bigint, donate: boolean) => {
     if (!ensureDeployed(identity)) return;
@@ -289,7 +293,7 @@ export function useFlagToken() {
       functionName: "flagToken",
       args: [tokenId],
     } as const;
-    writeContract({ ...call, value: await donationFor(call, donate) });
+    writeContract({ ...call, chainId, value: await donationFor(call, donate) });
   };
 
   return {
@@ -306,16 +310,17 @@ export function useFlagToken() {
 
 /** Burn (permanently destroy) a token */
 export function useBurnToken() {
+  const { chainId } = useAccount();
   const identity = useIdentitySystemAddress();
   const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
     useDeployedContract(identity, "IdentitySystem");
-  const { donationFor, isPreparing } = useDonation();
+  const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useWaitForTransactionReceipt({ hash: txHash, chainId });
 
   const write = async (tokenId: bigint, donate: boolean) => {
     if (!ensureDeployed(identity)) return;
@@ -325,7 +330,7 @@ export function useBurnToken() {
       functionName: "burnToken",
       args: [tokenId],
     } as const;
-    writeContract({ ...call, value: await donationFor(call, donate) });
+    writeContract({ ...call, chainId, value: await donationFor(call, donate) });
   };
 
   return {
@@ -342,16 +347,17 @@ export function useBurnToken() {
 
 /** Transfer a token to another wallet */
 export function useTransferToken() {
+  const { chainId } = useAccount();
   const identity = useIdentitySystemAddress();
   const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
     useDeployedContract(identity, "IdentitySystem");
-  const { donationFor, isPreparing } = useDonation();
+  const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useWaitForTransactionReceipt({ hash: txHash, chainId });
 
   const write = async (
     tokenId: bigint,
@@ -365,7 +371,7 @@ export function useTransferToken() {
       functionName: "transferToken",
       args: [tokenId, sendingTo],
     } as const;
-    writeContract({ ...call, value: await donationFor(call, donate) });
+    writeContract({ ...call, chainId, value: await donationFor(call, donate) });
   };
 
   return {
@@ -384,16 +390,17 @@ export function useTransferToken() {
 
 /** Create a profile (calls ProfileSystem which internally mints via IdentitySystem) */
 export function useCreateProfile() {
+  const { chainId } = useAccount();
   const profile = useProfileSystemAddress();
   const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
     useDeployedContract(profile, "ProfileSystem");
-  const { donationFor, isPreparing } = useDonation();
+  const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useWaitForTransactionReceipt({ hash: txHash, chainId });
 
   const write = async (
     data: ProfileMetadata,
@@ -407,7 +414,7 @@ export function useCreateProfile() {
       functionName: "createProfile",
       args: [data, links],
     } as const;
-    writeContract({ ...call, value: await donationFor(call, donate) });
+    writeContract({ ...call, chainId, value: await donationFor(call, donate) });
   };
 
   return {
@@ -424,16 +431,17 @@ export function useCreateProfile() {
 
 /** Edit a profile — only the given fields and links are written */
 export function useUpdateProfile() {
+  const { chainId } = useAccount();
   const profile = useProfileSystemAddress();
   const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
     useDeployedContract(profile, "ProfileSystem");
-  const { donationFor, isPreparing } = useDonation();
+  const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useWaitForTransactionReceipt({ hash: txHash, chainId });
 
   const write = async (
     tokenId: bigint,
@@ -448,7 +456,7 @@ export function useUpdateProfile() {
       functionName: "updateProfile",
       args: [tokenId, fields, links],
     } as const;
-    writeContract({ ...call, value: await donationFor(call, donate) });
+    writeContract({ ...call, chainId, value: await donationFor(call, donate) });
   };
 
   return {

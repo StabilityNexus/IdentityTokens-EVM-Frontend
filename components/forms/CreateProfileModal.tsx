@@ -181,8 +181,16 @@ export function CreateProfileModal({
       diffLinks([], customLinks),
       donate
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [edit, diff, formData, avatarId, customLinks, donate]);
+  }, [
+    edit,
+    diff,
+    formData,
+    avatarId,
+    customLinks,
+    donate,
+    createProfile,
+    updateProfile,
+  ]);
 
   // Seed the form each time the modal opens: an edit starts from what is
   // on-chain, a new profile from blank fields and a fresh random avatar. This

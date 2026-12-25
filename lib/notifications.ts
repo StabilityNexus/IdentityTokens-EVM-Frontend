@@ -292,35 +292,6 @@ export async function scanLogs<T>(
 }
 
 /**
- * Without the withdrawals a new offer causes in the same transaction: offering
- * a profile again to the same wallet emits ProfileTransferCancelled and then
- * ProfileTransferOffered for it, and both rows share a time, so the open offer
- * would read as withdrawn. Only a withdrawal before an offer of the same token
- * in its transaction is dropped: one after it (a contract wallet offering and
- * then cancelling in one transaction) is the last word and stays. Ids are
- * `<tx hash>:<log index>`.
- */
-export function dropReofferWithdrawals<
-  T extends Pick<AppNotification, "id" | "kind" | "tokenId">,
->(items: readonly T[]): T[] {
-  const tx = (item: T) => item.id.slice(0, item.id.lastIndexOf(":"));
-  const index = (item: T) =>
-    Number(item.id.slice(item.id.lastIndexOf(":") + 1));
-  // The last offer's log index per transaction and token
-  const lastOffer = new Map<string, number>();
-  for (const item of items) {
-    if (item.kind !== "profileOffered") continue;
-    const key = `${tx(item)}|${item.tokenId}`;
-    lastOffer.set(key, Math.max(index(item), lastOffer.get(key) ?? -1));
-  }
-  return items.filter(
-    (item) =>
-      item.kind !== "profileOfferWithdrawn" ||
-      !(index(item) < (lastOffer.get(`${tx(item)}|${item.tokenId}`) ?? -1))
-  );
-}
-
-/**
  * Whether an item is listed; `accepted` only dates the wallet's hold of a
  * token.
  */
@@ -337,7 +308,10 @@ export function isShown(item: AppNotification): boolean {
  * load just before it, but a transfer mined between those reads and the
  * scan's head would otherwise leave them stale until something else refreshes
  * them. The first scan runs once per device and wallet (or per tab when
- * storage is blocked), so this costs one extra read at most.
+ * storage is blocked), so this is one extra refresh, not one read: the
+ * wallet's tokens, root identity and attestations and the attester lists,
+ * and, when a profile moved, every contract read and the incoming offers
+ * (`useRefreshProfileState`).
  */
 export function staleReads(
   logs: readonly ContractLog[],
@@ -493,7 +467,9 @@ export const OFFER_ROWS = 20;
  * settles its token: the offer is done, so its older offer and withdrawal
  * rows go too (an offer made after it still shows). Other wallets can offer profiles to
  * this one at will, so without this they could push its flag and other rows
- * out of the capped history.
+ * out of the capped history. Offering a profile again to the same wallet emits
+ * ProfileTransferCancelled and then ProfileTransferOffered in one transaction:
+ * the offer is the newer row, so the open offer doesn't read as withdrawn.
  */
 export function limitOfferRows<T>(
   entries: readonly T[],
@@ -517,20 +493,14 @@ export function limitOfferRows<T>(
 
 /**
  * What a scan stores of its classified logs (oldest first, as read): the
- * newest MAX_STORED after dropping re-offer withdrawals, plus the dating rows
- * `capStored` keeps, still oldest first.
+ * newest MAX_STORED after `limitOfferRows`, plus the dating rows `capStored`
+ * keeps, still oldest first.
  */
 export function keepNewest<
-  T extends { item: Pick<AppNotification, "id" | "kind" | "tokenId"> },
+  T extends { item: Pick<AppNotification, "kind" | "tokenId"> },
 >(classified: readonly T[]): T[] {
-  const kept = new Set(
-    dropReofferWithdrawals(classified.map((entry) => entry.item))
-  );
   return capStored(
-    limitOfferRows(
-      classified.filter((entry) => kept.has(entry.item)).reverse(),
-      (entry) => entry.item
-    ),
+    limitOfferRows([...classified].reverse(), (entry) => entry.item),
     (entry) => entry.item
   ).reverse();
 }
@@ -570,7 +540,10 @@ const memoryStates = new Map<string, string>();
 function parseState(raw: string | null | undefined): NotificationState | null {
   if (!raw) return null;
   try {
-    return { ...EMPTY_STATE, ...(JSON.parse(raw) as NotificationState) };
+    const state = { ...EMPTY_STATE, ...(JSON.parse(raw) as NotificationState) };
+    // Rows whose block isn't a decimal string are skipped: sorting them throws.
+    const numeric = (b?: string) => b === undefined || /^\d+$/.test(b);
+    return { ...state, items: state.items.filter((i) => numeric(i.block)) };
   } catch {
     return null;
   }

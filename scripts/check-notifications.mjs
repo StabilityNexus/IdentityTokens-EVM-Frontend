@@ -5,7 +5,6 @@ import {
   bellItems,
   capStored,
   classify,
-  dropReofferWithdrawals,
   fromAttestations,
   isShown,
   keepNewest,
@@ -240,34 +239,6 @@ for (const order of [
   assert.deepEqual(
     mergeItems(order.map((id) => rows[id])).map((i) => i.id),
     ["0x2:0", "att:1", "gap:9"]
-  );
-}
-
-// Re-offering to the same wallet: the withdrawal in that same transaction is
-// dropped, so the open offer doesn't read as withdrawn; others stay.
-{
-  const tx = "0xaaa";
-  const withdrawn = {
-    id: `${tx}:0`,
-    kind: "profileOfferWithdrawn",
-    tokenId: "1",
-  };
-  const offered = { id: `${tx}:1`, kind: "profileOffered", tokenId: "1" };
-  const otherTx = {
-    id: "0xbbb:0",
-    kind: "profileOfferWithdrawn",
-    tokenId: "1",
-  };
-  const otherToken = {
-    id: `${tx}:2`,
-    kind: "profileOfferWithdrawn",
-    tokenId: "2",
-  };
-  assert.deepEqual(
-    dropReofferWithdrawals([withdrawn, offered, otherTx, otherToken]).map(
-      (i) => i.id
-    ),
-    [offered.id, otherTx.id, otherToken.id]
   );
 }
 
@@ -639,34 +610,34 @@ assert.deepEqual(
   delete globalThis.window;
 }
 
-// A withdrawal is dropped only when an offer of the same token follows it in
-// its transaction (a re-offer); an offer then a cancel in one transaction
-// (a contract wallet) keeps the withdrawal.
+// Re-offering to the same wallet emits a withdrawal and then the offer in one
+// transaction: only the offer, the newer row, is kept, so the open offer
+// doesn't read as withdrawn. An offer then a cancel in one transaction (a
+// contract wallet) keeps the withdrawal.
 {
-  const row = (id, kind) => ({ id, kind, tokenId: "1" });
+  const scan = (...rows) =>
+    keepNewest(
+      rows.map(([id, kind]) => ({ item: { id, kind, tokenId: "1" } }))
+    ).map((entry) => entry.item.id);
   assert.deepEqual(
-    dropReofferWithdrawals([
-      row("0xa:0", "profileOfferWithdrawn"),
-      row("0xa:1", "profileOffered"),
-    ]).map((i) => i.id),
+    scan(["0xa:0", "profileOfferWithdrawn"], ["0xa:1", "profileOffered"]),
     ["0xa:1"]
   );
   assert.deepEqual(
-    dropReofferWithdrawals([
-      row("0xa:1", "profileOffered"),
-      row("0xa:2", "profileOfferWithdrawn"),
-    ]).map((i) => i.id),
-    ["0xa:1", "0xa:2"]
+    scan(["0xa:1", "profileOffered"], ["0xa:2", "profileOfferWithdrawn"]),
+    ["0xa:2"]
   );
-  // withdraw, re-offer, withdraw: only the first goes
-  assert.deepEqual(
-    dropReofferWithdrawals([
-      row("0xa:0", "profileOfferWithdrawn"),
-      row("0xa:1", "profileOffered"),
-      row("0xa:2", "profileOfferWithdrawn"),
-    ]).map((i) => i.id),
-    ["0xa:1", "0xa:2"]
-  );
+}
+
+// A stored row whose block isn't a number is skipped, not thrown on.
+{
+  const row = (id, block) => ({ id, kind: "devFee", at: 1, block });
+  const bad = JSON.stringify({ items: [row("0x1:0", "x")] });
+  globalThis.window = { localStorage: { getItem: () => bad, setItem() {} } };
+  assert.deepEqual(saveState("bad", { items: [row("0x2:0", "5")] }).items, [
+    row("0x2:0", "5"),
+  ]);
+  delete globalThis.window;
 }
 
 // Two tabs: this tab's memory holds an older state than the storage another

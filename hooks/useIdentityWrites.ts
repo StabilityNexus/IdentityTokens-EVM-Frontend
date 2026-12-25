@@ -98,6 +98,9 @@ function useDeployedContract<T extends Address | undefined>(
     reset: resetWrite,
     ensureDeployed,
     variables,
+    // Keep receipt tracking pinned to the chain the write was submitted on,
+    // even if the wallet switches chains afterwards.
+    submittedChainId: variables?.chainId as number | undefined,
   };
 }
 
@@ -105,10 +108,19 @@ function useDeployedContract<T extends Address | undefined>(
 
 /** Create a root identity (auto-called before first action if needed) */
 export function useCreateRootIdentity({ chainId }: { chainId?: number } = {}) {
-  const identity = useIdentitySystemAddress(chainId);
-  const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
-    useDeployedContract(identity, "IdentitySystem");
-  const { donationFor, isPreparing } = useDonation(chainId);
+  const { chainId: accountChainId } = useAccount();
+  const writeChainId = chainId ?? accountChainId;
+  const identity = useIdentitySystemAddress(writeChainId);
+  const {
+    writeContract,
+    txHash,
+    isPending,
+    error,
+    reset,
+    ensureDeployed,
+    submittedChainId,
+  } = useDeployedContract(identity, "IdentitySystem");
+  const { donationFor, isPreparing } = useDonation(writeChainId);
 
   // A reverted transaction fails here, not at send time, so this error has to
   // be surfaced too or the modal confirms forever.
@@ -116,7 +128,10 @@ export function useCreateRootIdentity({ chainId }: { chainId?: number } = {}) {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash, chainId });
+  } = useWaitForTransactionReceipt({
+    hash: txHash,
+    chainId: submittedChainId ?? writeChainId,
+  });
 
   const write = async (displayName: string, donate: boolean) => {
     if (!ensureDeployed(identity)) return;
@@ -126,7 +141,11 @@ export function useCreateRootIdentity({ chainId }: { chainId?: number } = {}) {
       functionName: "createRootIdentity",
       args: [displayName],
     } as const;
-    writeContract({ ...call, chainId, value: await donationFor(call, donate) });
+    writeContract({
+      ...call,
+      chainId: writeChainId,
+      value: await donationFor(call, donate),
+    });
   };
 
   return {
@@ -145,15 +164,25 @@ export function useCreateRootIdentity({ chainId }: { chainId?: number } = {}) {
 export function useCreateToken() {
   const { chainId } = useAccount();
   const identity = useIdentitySystemAddress();
-  const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
-    useDeployedContract(identity, "IdentitySystem");
+  const {
+    writeContract,
+    txHash,
+    isPending,
+    error,
+    reset,
+    ensureDeployed,
+    submittedChainId,
+  } = useDeployedContract(identity, "IdentitySystem");
   const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash, chainId });
+  } = useWaitForTransactionReceipt({
+    hash: txHash,
+    chainId: submittedChainId ?? chainId,
+  });
 
   const write = async (
     params: {
@@ -197,15 +226,25 @@ export function useCreateToken() {
 export function useAttestToken() {
   const { chainId } = useAccount();
   const identity = useIdentitySystemAddress();
-  const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
-    useDeployedContract(identity, "IdentitySystem");
+  const {
+    writeContract,
+    txHash,
+    isPending,
+    error,
+    reset,
+    ensureDeployed,
+    submittedChainId,
+  } = useDeployedContract(identity, "IdentitySystem");
   const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash, chainId });
+  } = useWaitForTransactionReceipt({
+    hash: txHash,
+    chainId: submittedChainId ?? chainId,
+  });
 
   const write = async (
     tokenId: bigint,
@@ -238,15 +277,25 @@ export function useAttestToken() {
 export function useRevokeAttestation() {
   const { chainId } = useAccount();
   const identity = useIdentitySystemAddress();
-  const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
-    useDeployedContract(identity, "IdentitySystem");
+  const {
+    writeContract,
+    txHash,
+    isPending,
+    error,
+    reset,
+    ensureDeployed,
+    submittedChainId,
+  } = useDeployedContract(identity, "IdentitySystem");
   const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash, chainId });
+  } = useWaitForTransactionReceipt({
+    hash: txHash,
+    chainId: submittedChainId ?? chainId,
+  });
 
   const write = async (tokenId: bigint, donate: boolean) => {
     if (!ensureDeployed(identity)) return;
@@ -275,15 +324,25 @@ export function useRevokeAttestation() {
 export function useFlagToken() {
   const { chainId } = useAccount();
   const identity = useIdentitySystemAddress();
-  const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
-    useDeployedContract(identity, "IdentitySystem");
+  const {
+    writeContract,
+    txHash,
+    isPending,
+    error,
+    reset,
+    ensureDeployed,
+    submittedChainId,
+  } = useDeployedContract(identity, "IdentitySystem");
   const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash, chainId });
+  } = useWaitForTransactionReceipt({
+    hash: txHash,
+    chainId: submittedChainId ?? chainId,
+  });
 
   const write = async (tokenId: bigint, donate: boolean) => {
     if (!ensureDeployed(identity)) return;
@@ -312,15 +371,25 @@ export function useFlagToken() {
 export function useBurnToken() {
   const { chainId } = useAccount();
   const identity = useIdentitySystemAddress();
-  const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
-    useDeployedContract(identity, "IdentitySystem");
+  const {
+    writeContract,
+    txHash,
+    isPending,
+    error,
+    reset,
+    ensureDeployed,
+    submittedChainId,
+  } = useDeployedContract(identity, "IdentitySystem");
   const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash, chainId });
+  } = useWaitForTransactionReceipt({
+    hash: txHash,
+    chainId: submittedChainId ?? chainId,
+  });
 
   const write = async (tokenId: bigint, donate: boolean) => {
     if (!ensureDeployed(identity)) return;
@@ -349,15 +418,25 @@ export function useBurnToken() {
 export function useTransferToken() {
   const { chainId } = useAccount();
   const identity = useIdentitySystemAddress();
-  const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
-    useDeployedContract(identity, "IdentitySystem");
+  const {
+    writeContract,
+    txHash,
+    isPending,
+    error,
+    reset,
+    ensureDeployed,
+    submittedChainId,
+  } = useDeployedContract(identity, "IdentitySystem");
   const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash, chainId });
+  } = useWaitForTransactionReceipt({
+    hash: txHash,
+    chainId: submittedChainId ?? chainId,
+  });
 
   const write = async (
     tokenId: bigint,
@@ -392,15 +471,25 @@ export function useTransferToken() {
 export function useCreateProfile() {
   const { chainId } = useAccount();
   const profile = useProfileSystemAddress();
-  const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
-    useDeployedContract(profile, "ProfileSystem");
+  const {
+    writeContract,
+    txHash,
+    isPending,
+    error,
+    reset,
+    ensureDeployed,
+    submittedChainId,
+  } = useDeployedContract(profile, "ProfileSystem");
   const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash, chainId });
+  } = useWaitForTransactionReceipt({
+    hash: txHash,
+    chainId: submittedChainId ?? chainId,
+  });
 
   const write = async (
     data: ProfileMetadata,
@@ -433,15 +522,25 @@ export function useCreateProfile() {
 export function useUpdateProfile() {
   const { chainId } = useAccount();
   const profile = useProfileSystemAddress();
-  const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
-    useDeployedContract(profile, "ProfileSystem");
+  const {
+    writeContract,
+    txHash,
+    isPending,
+    error,
+    reset,
+    ensureDeployed,
+    submittedChainId,
+  } = useDeployedContract(profile, "ProfileSystem");
   const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash, chainId });
+  } = useWaitForTransactionReceipt({
+    hash: txHash,
+    chainId: submittedChainId ?? chainId,
+  });
 
   const write = async (
     tokenId: bigint,
@@ -482,6 +581,7 @@ type DevFeeCall =
 
 /** One dev action at a time; `functionName` says which one the status is for */
 export function useDevFeeWrite() {
+  const { chainId } = useAccount();
   const identity = useIdentitySystemAddress();
   const {
     writeContract,
@@ -491,19 +591,24 @@ export function useDevFeeWrite() {
     reset,
     ensureDeployed,
     variables,
+    submittedChainId,
   } = useDeployedContract(identity, "IdentitySystem");
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useWaitForTransactionReceipt({
+    hash: txHash,
+    chainId: submittedChainId ?? chainId,
+  });
 
   const write = (call: DevFeeCall) => {
     if (!ensureDeployed(identity)) return;
     writeContract({
       address: identity,
       abi: IDENTITY_SYSTEM_ABI,
+      chainId,
       ...call,
     });
   };

@@ -175,13 +175,12 @@ for (const cap of [100_000n, 10n, 1n]) {
 }
 
 // A catch-up that needs several polls still gives every block a second read
-// once it is near the head (blocks found late by the lag rule included).
+// once it is near the head.
 {
   const events = spread(20, 50);
   const r = await simulate({
     events,
     cap: 10n,
-    lag: 2n,
     blocksPerPoll: 600n,
     polls: 4,
   });
@@ -206,6 +205,7 @@ for (const cap of [100_000n, 10n, 1n]) {
     });
   }
   assert.equal(progress.cursor, r.head);
+  assert.equal(progress.rescanned, r.head - SECOND_READ_DEPTH);
   assert.equal(r.found.size, 20);
 }
 

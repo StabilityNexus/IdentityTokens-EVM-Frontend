@@ -365,8 +365,6 @@ export function useCancelProfileTransfer() {
   return useProfileOfferWrite("cancelProfileTransfer");
 }
 
-export type { ExpectedOffer } from "@/lib/profileOffers";
-
 /** The offer changed between the confirm and the send, or couldn't be checked. */
 export class OfferChangedError extends Error {
   constructor(cause?: unknown) {

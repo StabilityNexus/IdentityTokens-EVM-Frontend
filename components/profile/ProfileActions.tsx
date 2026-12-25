@@ -45,9 +45,11 @@ export function ProfileActions({
       await navigator.clipboard.writeText(profileUrl);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+      return true;
     } catch {
       // Clipboard can be blocked by permissions — fail quietly rather than
       // interrupting with an alert.
+      return false;
     }
   };
 
@@ -62,12 +64,16 @@ export function ProfileActions({
       try {
         await navigator.share(shareData);
         return;
-      } catch {
-        // User dismissed the sheet, or sharing is unavailable — fall through.
+      } catch (error) {
+        // User dismissed the sheet — leave their clipboard alone.
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        // Sharing is unavailable — fall through to copying the link.
       }
     }
 
-    await copyUrl();
+    if (!(await copyUrl())) return;
     setShared(true);
     setTimeout(() => setShared(false), 2000);
   };

@@ -458,7 +458,7 @@ export function capStored<T>(
   return kept;
 }
 
-/** Offer and withdrawal rows kept at most, so they can't crowd out the rest. */
+/** Offer and withdrawal rows kept at most, so they take at most 20 of the 100 rows. */
 export const OFFER_ROWS = 20;
 
 /**

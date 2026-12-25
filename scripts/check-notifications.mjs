@@ -675,8 +675,8 @@ assert.deepEqual(
   delete globalThis.window;
 }
 
-// Offer and withdrawal rows can't crowd a flag out of the capped history:
-// one row per token, at most OFFER_ROWS of them.
+// Offer and withdrawal rows take at most OFFER_ROWS of the capped history,
+// one row per token, so 150 of them leave this flag in place.
 {
   const flagged = { id: "0x1:0", kind: "flagged", tokenId: "5", at: 1 };
   const offers = Array.from({ length: 150 }, (_, i) => ({

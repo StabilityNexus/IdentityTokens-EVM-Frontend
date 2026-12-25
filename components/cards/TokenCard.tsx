@@ -9,6 +9,7 @@ import { ProfileOfferStatus } from "./ProfileOfferStatus";
 import { TOKEN_TYPE, type TokenCardProps } from "@/lib/types";
 import { parseTokenId, tokenTypeOf } from "@/lib/tokenId";
 import { truncateAddress } from "@/lib/helpers";
+import { formatCredentialType } from "@/lib/credentialType";
 
 export function TokenCard({
   variant,
@@ -51,7 +52,7 @@ export function TokenCard({
         <div className="flex w-fit max-w-full items-center gap-2 rounded-md border border-white/10 bg-white/5 px-3 py-1.5">
           <ShieldCheck size={16} className="shrink-0 text-brand-blue" />
           <span className="truncate font-utsaha text-sm text-gray-300">
-            {type}
+            {formatCredentialType(type)}
           </span>
         </div>
       </div>

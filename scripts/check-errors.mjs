@@ -1,7 +1,7 @@
 // Self-check for lib/errors.ts — run with `npm run check:errors`.
 import assert from "node:assert/strict";
 import { getContractErrorMessage } from "../lib/errors.ts";
-import { receiptOutcome } from "../lib/receipt.ts";
+import { isDifferentTransaction, receiptOutcome } from "../lib/receipt.ts";
 
 // A reverted receipt names only the raw selector; it maps to our message.
 assert.equal(
@@ -79,5 +79,10 @@ assert.match(
   assert.equal(after.isSuccess, true);
   assert.equal(after.error, null);
 }
+
+// A fee bump of the same call is still the same send; the rest are not.
+assert.equal(isDifferentTransaction("repriced"), false);
+assert.equal(isDifferentTransaction("cancelled"), true);
+assert.equal(isDifferentTransaction("replaced"), true);
 
 console.log("errors: all checks passed");

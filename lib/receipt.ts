@@ -30,3 +30,13 @@ export function receiptOutcome<R extends { status: "success" | "reverted" }>({
           : null)),
   };
 }
+
+/**
+ * Whether a replacement reported by viem means the original send didn't go
+ * through: a fee bump of the same call ("repriced") doesn't, the rest do.
+ */
+export function isDifferentTransaction(
+  reason: "repriced" | "cancelled" | "replaced"
+): boolean {
+  return reason !== "repriced";
+}

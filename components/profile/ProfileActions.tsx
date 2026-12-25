@@ -16,7 +16,7 @@ interface ProfileActionsProps {
   displayName: string;
   /** Viewers can't attest their own profile. */
   isOwnProfile: boolean;
-  /** Whether the connected wallet already has an active attestation. */
+  /** Active attestation from the connected wallet: show Revoke, else Attest. */
   hasAttested: boolean;
   isRevoking?: boolean;
   onAttest: () => void;
@@ -85,8 +85,18 @@ export function ProfileActions({
         </button>
       )}
 
-      {!isOwnProfile && (
-        <>
+      {!isOwnProfile &&
+        (hasAttested ? (
+          <button
+            type="button"
+            onClick={onRevoke}
+            disabled={isRevoking}
+            className="flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 font-utsaha text-sm text-red-400 transition-all hover:bg-red-500/20 active:scale-[0.98] disabled:opacity-50 sm:text-base"
+          >
+            <ShieldMinus size={16} />
+            {isRevoking ? "Revoking…" : "Revoke"}
+          </button>
+        ) : (
           <button
             type="button"
             onClick={onAttest}
@@ -95,20 +105,7 @@ export function ProfileActions({
             <ShieldCheck size={16} />
             Attest
           </button>
-
-          {hasAttested && (
-            <button
-              type="button"
-              onClick={onRevoke}
-              disabled={isRevoking}
-              className="flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 font-utsaha text-sm text-red-400 transition-all hover:bg-red-500/20 active:scale-[0.98] disabled:opacity-50 sm:text-base"
-            >
-              <ShieldMinus size={16} />
-              {isRevoking ? "Revoking…" : "Revoke"}
-            </button>
-          )}
-        </>
-      )}
+        ))}
 
       <button
         type="button"

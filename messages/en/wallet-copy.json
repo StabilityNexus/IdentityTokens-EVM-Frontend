@@ -1,0 +1,11 @@
+{
+  "labels": {
+    "idle": "Copy address",
+    "copied": "Copied!",
+    "error": "Failed to copy"
+  },
+  "announcements": {
+    "copied": "Address copied",
+    "error": "Failed to copy address"
+  }
+}

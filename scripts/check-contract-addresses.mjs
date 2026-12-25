@@ -19,8 +19,22 @@ const { IDENTITY_SYSTEM_ADDRESS, PROFILE_SYSTEM_ADDRESS, deploymentAddress } =
 assert.equal(IDENTITY_SYSTEM_ADDRESS, ANVIL_IDENTITY);
 assert.equal(PROFILE_SYSTEM_ADDRESS, ANVIL_PROFILE);
 assert.equal(
-  deploymentAddress(ANVIL_IDENTITY.toLowerCase(), SEPOLIA_IDENTITY),
+  deploymentAddress(
+    ANVIL_IDENTITY.toLowerCase(),
+    SEPOLIA_IDENTITY,
+    "NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS"
+  ),
   ANVIL_IDENTITY.toLowerCase()
+);
+
+// Whitespace around a valid address is trimmed.
+assert.equal(
+  deploymentAddress(
+    `  ${ANVIL_IDENTITY}\n`,
+    SEPOLIA_IDENTITY,
+    "NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS"
+  ),
+  ANVIL_IDENTITY
 );
 
 // /claim stays on the official Sepolia deployment even with Anvil overrides.
@@ -28,17 +42,33 @@ const { CLAIM_IDENTITY_SYSTEM_ADDRESS } = await import("../lib/claim.ts");
 assert.equal(CLAIM_IDENTITY_SYSTEM_ADDRESS, SEPOLIA_IDENTITY);
 
 // Missing values keep the official Sepolia deployment.
-assert.equal(deploymentAddress(undefined, SEPOLIA_IDENTITY), SEPOLIA_IDENTITY);
-assert.equal(deploymentAddress("", SEPOLIA_IDENTITY), SEPOLIA_IDENTITY);
+assert.equal(
+  deploymentAddress(undefined, SEPOLIA_IDENTITY, "NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS"),
+  SEPOLIA_IDENTITY
+);
+assert.equal(
+  deploymentAddress("", SEPOLIA_IDENTITY, "NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS"),
+  SEPOLIA_IDENTITY
+);
+assert.equal(
+  deploymentAddress("   ", SEPOLIA_IDENTITY, "NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS"),
+  SEPOLIA_IDENTITY
+);
 
 // Invalid values throw instead of silently falling back.
 assert.throws(
-  () => deploymentAddress("not-an-address", SEPOLIA_IDENTITY),
-  /Invalid contract address in \.env/
+  () =>
+    deploymentAddress(
+      "not-an-address",
+      SEPOLIA_IDENTITY,
+      "NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS"
+    ),
+  /Invalid contract address for NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS/
 );
 assert.throws(
-  () => deploymentAddress("0x123", SEPOLIA_PROFILE),
-  /Invalid contract address in \.env/
+  () =>
+    deploymentAddress("0x123", SEPOLIA_PROFILE, "NEXT_PUBLIC_PROFILE_SYSTEM_ADDRESS"),
+  /Invalid contract address for NEXT_PUBLIC_PROFILE_SYSTEM_ADDRESS/
 );
 
 console.log("Contract address overrides OK");

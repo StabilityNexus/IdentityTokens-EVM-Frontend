@@ -15,13 +15,15 @@ export const SEPOLIA_PROFILE_SYSTEM_ADDRESS =
  */
 export function deploymentAddress(
   value: string | undefined,
-  fallback: Address
+  fallback: Address,
+  envName: string
 ): Address {
-  if (!value) return fallback;
-  if (!isAddress(value)) {
-    throw new Error(`Invalid contract address in .env: ${value}`);
+  const trimmed = value?.trim();
+  if (!trimmed) return fallback;
+  if (!isAddress(trimmed)) {
+    throw new Error(`Invalid contract address for ${envName}: ${trimmed}`);
   }
-  return value;
+  return trimmed;
 }
 
 /**
@@ -31,12 +33,14 @@ export function deploymentAddress(
  */
 export const IDENTITY_SYSTEM_ADDRESS = deploymentAddress(
   process.env.NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS,
-  SEPOLIA_IDENTITY_SYSTEM_ADDRESS
+  SEPOLIA_IDENTITY_SYSTEM_ADDRESS,
+  "NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS"
 );
 
 export const PROFILE_SYSTEM_ADDRESS = deploymentAddress(
   process.env.NEXT_PUBLIC_PROFILE_SYSTEM_ADDRESS,
-  SEPOLIA_PROFILE_SYSTEM_ADDRESS
+  SEPOLIA_PROFILE_SYSTEM_ADDRESS,
+  "NEXT_PUBLIC_PROFILE_SYSTEM_ADDRESS"
 );
 
 /**

@@ -43,15 +43,27 @@ assert.equal(CLAIM_IDENTITY_SYSTEM_ADDRESS, SEPOLIA_IDENTITY);
 
 // Missing values keep the official Sepolia deployment.
 assert.equal(
-  deploymentAddress(undefined, SEPOLIA_IDENTITY, "NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS"),
+  deploymentAddress(
+    undefined,
+    SEPOLIA_IDENTITY,
+    "NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS"
+  ),
   SEPOLIA_IDENTITY
 );
 assert.equal(
-  deploymentAddress("", SEPOLIA_IDENTITY, "NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS"),
+  deploymentAddress(
+    "",
+    SEPOLIA_IDENTITY,
+    "NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS"
+  ),
   SEPOLIA_IDENTITY
 );
 assert.equal(
-  deploymentAddress("   ", SEPOLIA_IDENTITY, "NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS"),
+  deploymentAddress(
+    "   ",
+    SEPOLIA_IDENTITY,
+    "NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS"
+  ),
   SEPOLIA_IDENTITY
 );
 
@@ -67,7 +79,11 @@ assert.throws(
 );
 assert.throws(
   () =>
-    deploymentAddress("0x123", SEPOLIA_PROFILE, "NEXT_PUBLIC_PROFILE_SYSTEM_ADDRESS"),
+    deploymentAddress(
+      "0x123",
+      SEPOLIA_PROFILE,
+      "NEXT_PUBLIC_PROFILE_SYSTEM_ADDRESS"
+    ),
   /Invalid contract address for NEXT_PUBLIC_PROFILE_SYSTEM_ADDRESS/
 );
 

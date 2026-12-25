@@ -20,7 +20,7 @@ import { TokenForm } from "../forms/TokenForm";
 import { ShareModal } from "../share/ShareModal";
 import { buildTokenShare } from "@/lib/share";
 import { formatTokenId } from "@/lib/tokenId";
-import { formatTokenType } from "@/lib/tokenType";
+import { formatCredentialType } from "@/lib/credentialType";
 
 const ITEM =
   "cursor-pointer gap-2 hover:bg-white/10 focus:bg-white/5 focus:text-white";
@@ -129,7 +129,7 @@ export function TokenMenu({
         onClose={() => setIsShareOpen(false)}
         content={buildTokenShare({ id, name, type, attestations })}
         title="Share this token"
-        subtitle={[name, id, type && formatTokenType(type)]
+        subtitle={[name, id, type && formatCredentialType(type)]
           .filter(Boolean)
           .join(" · ")}
       />

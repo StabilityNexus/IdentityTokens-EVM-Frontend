@@ -9,7 +9,7 @@ import { useCreateToken } from "@/hooks/useIdentityWrites";
 import { useIdentityGate } from "@/hooks/useIdentityGate";
 import { endOfLocalDayTimestamp, toLocalDateInputValue } from "@/lib/date";
 import { CreateTokenModalProps, TxStatus } from "@/lib/types";
-import { TOKEN_TYPE_OPTIONS } from "@/lib/tokenType";
+import { CREDENTIAL_TYPE_OPTIONS } from "@/lib/credentialType";
 import { TransactionStatus } from "@/components/ui/TransactionStatus";
 import { DonationCheckbox } from "@/components/ui/DonationCheckbox";
 
@@ -248,7 +248,7 @@ export function CreateTokenModal({
               <option value="" disabled>
                 Select a Token Type
               </option>
-              {TOKEN_TYPE_OPTIONS.map(({ value, label }) => (
+              {CREDENTIAL_TYPE_OPTIONS.map(({ value, label }) => (
                 <option key={value} value={value}>
                   {label}
                 </option>

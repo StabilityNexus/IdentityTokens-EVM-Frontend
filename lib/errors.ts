@@ -147,40 +147,9 @@ function collectErrorText(error: unknown): string {
   return parts.join("\n");
 }
 
-/**
- * What a failed write's error says about its outcome: `rejected` in the
- * wallet (nothing sent), `reverted` by the contract (sent, nothing changed),
- * or `unknown`, such as a receipt wait that timed out or an RPC error while
- * the transaction may still land.
- */
-export function writeOutcome(
-  error: unknown
-): "rejected" | "reverted" | "unknown" {
-  const chain = causeChain(error);
-  if (
-    chain.some(
-      (node) =>
-        node.name === "UserRejectedRequestError" ||
-        node.code === 4001 ||
-        node.code === "ACTION_REJECTED"
-    )
-  ) {
-    return "rejected";
-  }
-  const text = typeof error === "string" ? error : collectErrorText(error);
-  if (
-    chain.some((node) => node.name === "ContractFunctionRevertedError") ||
-    /\breverted\b/i.test(text) ||
-    knownContractMessage(error) !== undefined
-  ) {
-    return "reverted";
-  }
-  return "unknown";
-}
+export function getContractErrorMessage(error: unknown): string {
+  if (!error) return "An unknown error occurred.";
 
-/** The message for a contract error this app knows, found in `error`, or undefined. */
-function knownContractMessage(error: unknown): string | undefined {
-  if (!error) return undefined;
   const errObj = error as Record<string, unknown>;
 
   // Walk viem's error tree for a ContractFunctionRevertedError or custom errorName
@@ -218,16 +187,6 @@ function knownContractMessage(error: unknown): string | undefined {
       return message;
     }
   }
-  return undefined;
-}
-
-export function getContractErrorMessage(error: unknown): string {
-  if (!error) return "An unknown error occurred.";
-
-  const known = knownContractMessage(error);
-  if (known) return known;
-
-  const errObj = error as Record<string, unknown>;
 
   // Fallback to shortMessage if useful
   if (typeof errObj?.shortMessage === "string") {

@@ -15,7 +15,7 @@ import {
   useRefreshProfileState,
   type ProfileOffer,
 } from "@/hooks/useProfileOffers";
-import { getContractErrorMessage, writeOutcome } from "@/lib/errors";
+import { getContractErrorMessage } from "@/lib/errors";
 import { truncateAddress } from "@/lib/helpers";
 import { formatTokenId } from "@/lib/tokenId";
 
@@ -172,9 +172,7 @@ export function IncomingProfileOffers({
   const checking = (isLoading || (data?.catchingUp ?? false)) && !isError;
   // A failed accept shows its error in its row, or here once its row is
   // gone (the refresh after a refusal, or a cancel landing first, removes
-  // it). Here only what its outcome is known to be: a rejection in the wallet
-  // sent nothing and is old news by then, and an error while waiting for the
-  // receipt may hide an accept that landed.
+  // it).
   const listNote = (() => {
     const error = accept.error;
     if (!error || !accepting) return undefined;
@@ -187,14 +185,7 @@ export function IncomingProfileOffers({
         ? `The offer for ${label} changed or closed before it was sent; nothing was sent.`
         : `Accepting ${label} failed: ${getContractErrorMessage(error)}`;
     }
-    switch (writeOutcome(error)) {
-      case "rejected":
-        return undefined;
-      case "reverted":
-        return `Accepting ${label} failed: ${getContractErrorMessage(error)}`;
-      default:
-        return `Couldn't confirm whether accepting ${label} went through. Check this wallet's tokens.`;
-    }
+    return `Accepting ${label} failed: ${getContractErrorMessage(error)}`;
   })();
   const notes = (
     <>

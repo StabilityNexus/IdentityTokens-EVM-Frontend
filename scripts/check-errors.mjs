@@ -1,6 +1,6 @@
 // Self-check for lib/errors.ts — run with `npm run check:errors`.
 import assert from "node:assert/strict";
-import { getContractErrorMessage, writeOutcome } from "../lib/errors.ts";
+import { getContractErrorMessage } from "../lib/errors.ts";
 import { receiptOutcome } from "../lib/receipt.ts";
 
 // A reverted receipt names only the raw selector; it maps to our message.
@@ -41,56 +41,6 @@ assert.match(
   assert.equal(typeof getContractErrorMessage(looped), "string");
 }
 
-// What a failed write's error says about its outcome.
-{
-  const wrap = (cause, name = "ContractFunctionExecutionError") =>
-    Object.assign(new Error("wrapped"), { name, cause });
-  // rejected in the wallet: nothing sent
-  assert.equal(
-    writeOutcome(
-      wrap(
-        Object.assign(new Error("User rejected the request."), {
-          name: "UserRejectedRequestError",
-          code: 4001,
-        })
-      )
-    ),
-    "rejected"
-  );
-  assert.equal(
-    writeOutcome({ code: 4001, message: "User denied transaction signature" }),
-    "rejected"
-  );
-  // reverted by the contract: a known error, or any revert
-  assert.equal(
-    writeOutcome(new Error("reverted: NoPendingProfileTransfer()")),
-    "reverted"
-  );
-  assert.equal(
-    writeOutcome(
-      wrap(
-        Object.assign(new Error("x"), { name: "ContractFunctionRevertedError" })
-      )
-    ),
-    "reverted"
-  );
-  assert.equal(
-    writeOutcome(new Error("Execution reverted for an unknown reason.")),
-    "reverted"
-  );
-  // unknown: the transaction may still land
-  assert.equal(
-    writeOutcome(
-      Object.assign(
-        new Error("Timed out while waiting for transaction to be confirmed."),
-        { name: "WaitForTransactionReceiptTimeoutError" }
-      )
-    ),
-    "unknown"
-  );
-  assert.equal(writeOutcome(new Error("fetch failed")), "unknown");
-}
-
 // A receipt counts as success only when it succeeded and wasn't replaced.
 {
   const ok = { status: "success" };
@@ -102,14 +52,15 @@ assert.match(
     receiptOutcome({ data: ok, error: null, replaced: false }).data,
     ok
   );
+  // wagmi throws for a reverted receipt, so a revert arrives as the error
+  const revert = new Error("unknown reason");
   const reverted = receiptOutcome({
-    data: { status: "reverted" },
-    error: null,
+    data: undefined,
+    error: revert,
     replaced: false,
   });
   assert.equal(reverted.isSuccess, false);
-  assert.equal(reverted.data, undefined);
-  assert.equal(writeOutcome(reverted.error), "reverted");
+  assert.equal(reverted.error, revert);
   const replaced = receiptOutcome({ data: ok, error: null, replaced: true });
   assert.equal(replaced.isSuccess, false);
   assert.match(replaced.error.message, /cancelled or replaced/);
@@ -127,11 +78,6 @@ assert.match(
   });
   assert.equal(after.isSuccess, true);
   assert.equal(after.error, null);
-  const failed = new Error("timeout");
-  assert.equal(
-    receiptOutcome({ data: undefined, error: failed, replaced: false }).error,
-    failed
-  );
 }
 
 console.log("errors: all checks passed");

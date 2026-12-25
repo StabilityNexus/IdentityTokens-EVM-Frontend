@@ -28,7 +28,6 @@ import {
 const good = {
   cursor: "100",
   rescanned: "90",
-  range: "10000",
   tokenIds: ["30000000001"],
   closedAt: {},
 };
@@ -47,10 +46,16 @@ for (const bad of [
   JSON.stringify({ ...good, tokenIds: ["x"] }),
   JSON.stringify({ cursor: "100", tokenIds: [] }), // earlier shape
   JSON.stringify({ ...good, rescanned: undefined }),
-  JSON.stringify({ ...good, range: "0" }),
   JSON.stringify({ ...good, closedAt: { 1: "x" } }),
 ]) {
   assert.equal(parseStoredScan(bad), null, String(bad));
+}
+// A scan saved before the range stopped being stored still loads.
+for (const range of ["10000", "1", "0"]) {
+  assert.equal(
+    parseStoredScan(JSON.stringify({ ...good, range })).cursor,
+    "100"
+  );
 }
 
 // On a chain deployed at block 0 the floor is -1, and a saved scan can hold
@@ -77,7 +82,7 @@ function simulate({
   start = 0n,
 }) {
   let head = start;
-  let progress = { cursor: -1n, rescanned: -1n, range: START_RANGE };
+  let progress = { cursor: -1n, rescanned: -1n };
   const found = new Set();
   let requests = 0;
   return (async () => {
@@ -133,7 +138,7 @@ const spread = (n, every) =>
   assert.equal(r.progress.cursor, r.head);
 }
 
-// A 1-block cap still reaches the head, and the learned range is kept.
+// A 1-block cap still reaches the head.
 {
   const events = new Map([
     [5n, "a"],
@@ -142,7 +147,6 @@ const spread = (n, every) =>
   ]);
   const r = await simulate({ events, cap: 1n, blocksPerPoll: 12n, polls: 12 });
   assert.equal(r.progress.cursor, r.head);
-  assert.equal(r.progress.range, 1n);
   assert.deepEqual([...r.found].sort(), ["a", "b", "c"]);
 }
 
@@ -208,7 +212,7 @@ for (const cap of [100_000n, 10n, 1n]) {
 // A first visit with a long history reports that it is still catching up,
 // until the scan reaches the head.
 {
-  let progress = { cursor: -1n, rescanned: -1n, range: START_RANGE };
+  let progress = { cursor: -1n, rescanned: -1n };
   const latest = 2_000_000n; // more than one poll's budget at 10,000 blocks
   const poll = async () => {
     progress = await scanOffers({
@@ -236,8 +240,8 @@ for (const cap of [100_000n, 10n, 1n]) {
       calls++;
       return [];
     },
-    progress: { cursor: 0n, rescanned: 0n, range: 10n },
-    latest: 1000n,
+    progress: { cursor: 0n, rescanned: 0n },
+    latest: 100_000n, // several requests at START_RANGE
     floor: -1n,
     overlapBudget: OVERLAP_BUDGET,
     totalBudget: REQUEST_BUDGET,
@@ -245,7 +249,7 @@ for (const cap of [100_000n, 10n, 1n]) {
     onChunk: () => {},
   });
   assert.equal(calls, 2);
-  assert.ok(out.cursor < 1000n);
+  assert.ok(out.cursor < 100_000n);
 }
 
 // A single block the RPC still refuses is a real error.
@@ -254,7 +258,7 @@ await assert.rejects(
     getLogs: async () => {
       throw new Error("down");
     },
-    progress: { cursor: 0n, rescanned: 0n, range: 1n },
+    progress: { cursor: 0n, rescanned: 0n },
     latest: 5n,
     floor: -1n,
     overlapBudget: OVERLAP_BUDGET,
@@ -313,7 +317,7 @@ async function onePoll(progress, latest, cap) {
 // A caught-up poll costs one second read and one new read.
 {
   const { calls } = await onePoll(
-    { cursor: 1000n, rescanned: 1000n - 20n, range: START_RANGE },
+    { cursor: 1000n, rescanned: 1000n - 20n },
     1010n,
     100_000n
   );
@@ -324,7 +328,7 @@ async function onePoll(progress, latest, cap) {
 // read anything twice doesn't re-read the whole history.
 {
   const { calls } = await onePoll(
-    { cursor: 100_000n, rescanned: -1n, range: START_RANGE },
+    { cursor: 100_000n, rescanned: -1n },
     100_000n,
     100_000n
   );
@@ -336,28 +340,32 @@ async function onePoll(progress, latest, cap) {
 // under a 1-block cap with more blocks owed a second read than the budget.
 {
   const { next } = await onePoll(
-    { cursor: 1000n, rescanned: 1000n - RESCAN_BLOCKS, range: 1n },
+    { cursor: 1000n, rescanned: 1000n - RESCAN_BLOCKS },
     1100n,
     1n
   );
-  // OVERLAP_BUDGET second reads (after one refused 2-block try), then new
-  // blocks with the rest of REQUEST_BUDGET
+  // OVERLAP_BUDGET second reads (after six refused tries, halving from the
+  // 64 blocks owed to 1), then new blocks with the rest of REQUEST_BUDGET
   assert.equal(next.rescanned, 1000n - RESCAN_BLOCKS + BigInt(OVERLAP_BUDGET));
   assert.equal(
     next.cursor,
-    1000n + BigInt(REQUEST_BUDGET - OVERLAP_BUDGET - 1)
+    1000n + BigInt(REQUEST_BUDGET - OVERLAP_BUDGET - 6)
   );
 }
 
-// A range learned during a transient failure grows back to START_RANGE.
+// A poll after a failed one starts at START_RANGE again: the range halved
+// while the RPC refused requests isn't carried into the next poll.
 {
-  let progress = { cursor: 0n, rescanned: 0n, range: 1n };
-  let head = 0n;
-  for (let i = 0; i < 20; i++) {
-    head += 1_000_000n;
-    progress = (await onePoll(progress, head, 100_000n)).next;
-  }
-  assert.equal(progress.range, START_RANGE);
+  const latest = 1_000_000n;
+  const failed = await onePoll({ cursor: 0n, rescanned: 0n }, latest, 1n);
+  const [from, to] = failed.calls.at(-1);
+  assert.equal(to - from + 1n, 1n); // halved down to one block
+  const { cursor } = failed.next;
+  const { calls } = await onePoll(failed.next, latest, 100_000n);
+  assert.deepEqual(
+    calls.find(([from]) => from === cursor + 1n),
+    [cursor + 1n, cursor + START_RANGE]
+  );
 }
 
 // readIncomingOffers: one poll with storage, reads and abort faked.
@@ -472,7 +480,6 @@ const newStore = () => ({ raw: null, writes: 0 });
   store.raw = JSON.stringify({
     cursor: "500",
     rescanned: "500",
-    range: "10000",
     tokenIds: ["30000000001"],
     closedAt: {},
   });
@@ -543,7 +550,7 @@ const newStore = () => ({ raw: null, writes: 0 });
   store.raw = JSON.stringify({
     cursor: "1000",
     rescanned: String(1000n - RESCAN_BLOCKS),
-    range: "1",
+    range: "1", // saved by an earlier version; ignored and not saved again
     tokenIds: [],
     closedAt: {},
   });
@@ -555,16 +562,17 @@ const newStore = () => ({ raw: null, writes: 0 });
   });
   const out = await readIncomingOffers(source);
   assert.equal(out.catchingUp, true);
-  // OVERLAP_BUDGET second reads (after one refused 2-block try), then new
-  // blocks with the rest of REQUEST_BUDGET
+  // OVERLAP_BUDGET second reads (after six refused tries, halving from the
+  // 64 blocks owed to 1), then new blocks with the rest of REQUEST_BUDGET
   const saved = JSON.parse(store.raw);
+  assert.equal("range" in saved, false);
   assert.equal(
     saved.rescanned,
     String(1000n - RESCAN_BLOCKS + BigInt(OVERLAP_BUDGET))
   );
   assert.equal(
     saved.cursor,
-    String(1000n + BigInt(REQUEST_BUDGET - OVERLAP_BUDGET - 1))
+    String(1000n + BigInt(REQUEST_BUDGET - OVERLAP_BUDGET - 6))
   );
 }
 
@@ -579,7 +587,6 @@ for (const [chainId, restarts, cursor, block] of [
   store.raw = JSON.stringify({
     cursor: "900",
     rescanned: "900",
-    range: "10000",
     tokenIds: [],
     closedAt: {},
   });
@@ -598,7 +605,6 @@ for (const [chainId, restarts, cursor, block] of [
   store.raw = JSON.stringify({
     cursor: "300",
     rescanned: "300",
-    range: "10000",
     tokenIds: ["30000000001"],
     closedAt: {},
   });
@@ -621,7 +627,6 @@ for (const [chainId, restarts, cursor, block] of [
   store.raw = JSON.stringify({
     cursor: "300",
     rescanned: "300",
-    range: "10000",
     tokenIds: ["30000000001"],
     closedAt: {},
   });
@@ -644,7 +649,6 @@ for (const [chainId, restarts, cursor, block] of [
   store.raw = JSON.stringify({
     cursor: "900",
     rescanned: "900",
-    range: "10000",
     tokenIds: ["30000000001"],
     closedAt: {},
   });
@@ -668,7 +672,6 @@ for (const [chainId, restarts, cursor, block] of [
   const scan = (cursor) => ({
     cursor,
     rescanned: cursor,
-    range: "10000",
     tokenIds: [],
     closedAt: {},
   });
@@ -703,7 +706,6 @@ for (const [chainId, restarts, cursor, block] of [
   store.raw = JSON.stringify({
     cursor: "500",
     rescanned: "500",
-    range: "10000",
     tokenIds: ["30000000001"],
     closedAt: {},
   });
@@ -726,7 +728,6 @@ for (const [chainId, restarts, cursor, block] of [
   store.raw = JSON.stringify({
     cursor: "500",
     rescanned: "500",
-    range: "10000",
     tokenIds: ids,
     closedAt: {},
   });
@@ -775,7 +776,6 @@ for (const [chainId, restarts, cursor, block] of [
   store.raw = JSON.stringify({
     cursor: "100",
     rescanned: "100",
-    range: "10000",
     tokenIds: [id],
     closedAt: { [id]: "100" },
   });
@@ -806,7 +806,6 @@ for (const [chainId, restarts, cursor, block] of [
   store.raw = JSON.stringify({
     cursor: "500",
     rescanned: "500",
-    range: "10000",
     tokenIds: ids,
     closedAt: {},
   });

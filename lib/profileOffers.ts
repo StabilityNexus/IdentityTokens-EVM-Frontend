@@ -21,7 +21,7 @@ export const RESCAN_BLOCKS = 64n;
  */
 export const SECOND_READ_DEPTH = 12n;
 
-/** The first `getLogs` range tried; it halves while the RPC rejects it. */
+/** The first `getLogs` range of every poll; it halves while the RPC rejects it. */
 export const START_RANGE = 10_000n;
 
 /** What the offers scan keeps per device. Blocks and ids are decimal strings. */
@@ -30,8 +30,6 @@ export interface StoredScan {
   cursor: string;
   /** Blocks up to here have been read twice (or are older than the window) */
   rescanned: string;
-  /** The last `getLogs` range the RPC accepted */
-  range: string;
   /** Token ids to check: open offers, plus closed ones still in `closedAt` */
   tokenIds: string[];
   /**
@@ -68,7 +66,10 @@ const digits = (value: unknown): value is string =>
 const block = (value: unknown): value is string =>
   typeof value === "string" && /^(-1|\d+)$/.test(value);
 
-/** The stored scan, or null when missing or not in the expected shape. */
+/**
+ * The stored scan, or null when missing or not in the expected shape. A scan
+ * saved by an earlier version also has a `range`; it is ignored.
+ */
 export function parseStoredScan(raw: string | null): StoredScan | null {
   if (!raw) return null;
   try {
@@ -77,8 +78,6 @@ export function parseStoredScan(raw: string | null): StoredScan | null {
       !scan ||
       !block(scan.cursor) ||
       !block(scan.rescanned) ||
-      !digits(scan.range) ||
-      scan.range === "0" ||
       !Array.isArray(scan.tokenIds) ||
       !scan.tokenIds.every(digits) ||
       typeof scan.closedAt !== "object" ||
@@ -135,8 +134,6 @@ export interface ScanProgress {
   cursor: bigint;
   /** Blocks up to here have been read twice (or are older than the window) */
   rescanned: bigint;
-  /** The last `getLogs` range the RPC accepted */
-  range: bigint;
 }
 
 export interface ScanOptions {
@@ -170,9 +167,10 @@ export interface ScanOptions {
  * outrun them by more than the window, so the blocks still owed a second read
  * stay within RESCAN_BLOCKS.
  *
- * A rejected range halves and is retried; the range that worked is kept, and
- * each poll first tries twice it, so a cap that was only a transient failure
- * is outgrown. A single block still failing is a real error and is thrown.
+ * A rejected range halves and is retried, and the smaller range is used for
+ * the rest of the poll. The next poll starts at START_RANGE again, so a burst
+ * of RPC errors doesn't slow later polls. A single block still failing is a
+ * real error and is thrown.
  */
 export async function scanOffers({
   getLogs,
@@ -185,9 +183,9 @@ export async function scanOffers({
   onChunk,
 }: ScanOptions): Promise<ScanProgress> {
   let { cursor, rescanned } = progress;
-  let size = max(min(progress.range * 2n, START_RANGE), 1n);
+  let size = START_RANGE;
   let requests = 0;
-  const now = (): ScanProgress => ({ cursor, rescanned, range: size });
+  const now = (): ScanProgress => ({ cursor, rescanned });
 
   /** Reads `(from, to]`; returns after `budget` successful reads at most. */
   const read = async (
@@ -379,9 +377,8 @@ export async function readIncomingOffers(
     ? {
         cursor: BigInt(stored.cursor),
         rescanned: BigInt(stored.rescanned),
-        range: BigInt(stored.range),
       }
-    : { cursor: floor, rescanned: floor, range: START_RANGE };
+    : { cursor: floor, rescanned: floor };
 
   // A run React Query has replaced (or dropped) saves nothing, so it can't
   // overwrite the newer run's progress with older state.
@@ -390,7 +387,6 @@ export async function readIncomingOffers(
     source.store({
       cursor: progress.cursor.toString(),
       rescanned: progress.rescanned.toString(),
-      range: progress.range.toString(),
       tokenIds: [...candidates],
       closedAt,
     });

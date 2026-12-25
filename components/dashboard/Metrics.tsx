@@ -1,5 +1,6 @@
 "use client";
 
+import { SOCIALS_TYPE } from "@/lib/credentialType";
 import { MetricItemProps, MetricsProps } from "@/lib/types";
 
 const MetricItem: React.FC<MetricItemProps> = ({ label, value }) => (
@@ -26,7 +27,7 @@ const Metrics: React.FC<MetricsProps> = ({
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-6 md:gap-x-10">
         <MetricItem label="Total Attestations" value={totalAttestations} />
         <MetricItem label="Active Tokens" value={activeTokens} />
-        <MetricItem label="Socials" value={socials} />
+        <MetricItem label={SOCIALS_TYPE.label} value={socials} />
       </div>
     </div>
   );

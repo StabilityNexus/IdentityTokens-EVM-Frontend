@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import {
   useAccount,
   usePublicClient,
   useWriteContract,
   useWaitForTransactionReceipt,
 } from "wagmi";
-import { toHex, type ContractFunctionParameters } from "viem";
+import { toHex, type Address, type ContractFunctionParameters } from "viem";
 import {
   IDENTITY_SYSTEM_ABI,
   PROFILE_SYSTEM_ABI,
@@ -56,18 +56,58 @@ function useDonation(chainId?: number) {
   return { donationFor, isPreparing };
 }
 
-// IdentitySystem Writes
-
-/** Create a root identity (auto-called before first action if needed) */
-export function useCreateRootIdentity({ chainId }: { chainId?: number } = {}) {
+/**
+ * A chain without a deployment cannot send a transaction. Throw-free by
+ * design: `write` is async and callers don't await or catch it, so reporting
+ * the missing deployment through `error` is what surfaces it in the modal.
+ */
+function useDeployedContract<T extends Address | undefined>(
+  address: T,
+  name: string
+) {
   const {
     writeContract,
     data: txHash,
     isPending,
     error,
     reset,
+    variables,
   } = useWriteContract();
+  const [deploymentError, setDeploymentError] = useState<Error | null>(null);
+
+  // A type guard so callers get both the error state and a narrowed address.
+  const ensureDeployed = (addr: T): addr is NonNullable<T> => {
+    if (addr) {
+      setDeploymentError(null);
+      return true;
+    }
+    setDeploymentError(new Error(`${name} is not deployed on this chain`));
+    return false;
+  };
+
+  const resetWrite = useCallback(() => {
+    setDeploymentError(null);
+    reset();
+  }, [reset]);
+
+  return {
+    writeContract,
+    txHash,
+    isPending,
+    error: error ?? deploymentError,
+    reset: resetWrite,
+    ensureDeployed,
+    variables,
+  };
+}
+
+// IdentitySystem Writes
+
+/** Create a root identity (auto-called before first action if needed) */
+export function useCreateRootIdentity({ chainId }: { chainId?: number } = {}) {
   const identity = useIdentitySystemAddress(chainId);
+  const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
+    useDeployedContract(identity, "IdentitySystem");
   const { donationFor, isPreparing } = useDonation(chainId);
 
   // A reverted transaction fails here, not at send time, so this error has to
@@ -79,9 +119,7 @@ export function useCreateRootIdentity({ chainId }: { chainId?: number } = {}) {
   } = useWaitForTransactionReceipt({ hash: txHash, chainId });
 
   const write = async (displayName: string, donate: boolean) => {
-    if (!identity) {
-      throw new Error("IdentitySystem is not deployed on this chain");
-    }
+    if (!ensureDeployed(identity)) return;
     const call = {
       address: identity,
       abi: IDENTITY_SYSTEM_ABI,
@@ -105,14 +143,9 @@ export function useCreateRootIdentity({ chainId }: { chainId?: number } = {}) {
 
 /** Create a new identity token */
 export function useCreateToken() {
-  const {
-    writeContract,
-    data: txHash,
-    isPending,
-    error,
-    reset,
-  } = useWriteContract();
   const identity = useIdentitySystemAddress();
+  const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
+    useDeployedContract(identity, "IdentitySystem");
   const { donationFor, isPreparing } = useDonation();
 
   const {
@@ -131,9 +164,7 @@ export function useCreateToken() {
     },
     donate: boolean
   ) => {
-    if (!identity) {
-      throw new Error("IdentitySystem is not deployed on this chain");
-    }
+    if (!ensureDeployed(identity)) return;
     const call = {
       address: identity,
       abi: IDENTITY_SYSTEM_ABI,
@@ -163,14 +194,9 @@ export function useCreateToken() {
 
 /** Attest a token with a user-selected duration (in seconds) */
 export function useAttestToken() {
-  const {
-    writeContract,
-    data: txHash,
-    isPending,
-    error,
-    reset,
-  } = useWriteContract();
   const identity = useIdentitySystemAddress();
+  const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
+    useDeployedContract(identity, "IdentitySystem");
   const { donationFor, isPreparing } = useDonation();
 
   const {
@@ -184,9 +210,7 @@ export function useAttestToken() {
     durationSeconds: bigint,
     donate: boolean
   ) => {
-    if (!identity) {
-      throw new Error("IdentitySystem is not deployed on this chain");
-    }
+    if (!ensureDeployed(identity)) return;
     const call = {
       address: identity,
       abi: IDENTITY_SYSTEM_ABI,
@@ -210,14 +234,9 @@ export function useAttestToken() {
 
 /** Revoke your active attestation on a token */
 export function useRevokeAttestation() {
-  const {
-    writeContract,
-    data: txHash,
-    isPending,
-    error,
-    reset,
-  } = useWriteContract();
   const identity = useIdentitySystemAddress();
+  const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
+    useDeployedContract(identity, "IdentitySystem");
   const { donationFor, isPreparing } = useDonation();
 
   const {
@@ -227,9 +246,7 @@ export function useRevokeAttestation() {
   } = useWaitForTransactionReceipt({ hash: txHash });
 
   const write = async (tokenId: bigint, donate: boolean) => {
-    if (!identity) {
-      throw new Error("IdentitySystem is not deployed on this chain");
-    }
+    if (!ensureDeployed(identity)) return;
     const call = {
       address: identity,
       abi: IDENTITY_SYSTEM_ABI,
@@ -253,14 +270,9 @@ export function useRevokeAttestation() {
 
 /** Flag a token */
 export function useFlagToken() {
-  const {
-    writeContract,
-    data: txHash,
-    isPending,
-    error,
-    reset,
-  } = useWriteContract();
   const identity = useIdentitySystemAddress();
+  const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
+    useDeployedContract(identity, "IdentitySystem");
   const { donationFor, isPreparing } = useDonation();
 
   const {
@@ -270,9 +282,7 @@ export function useFlagToken() {
   } = useWaitForTransactionReceipt({ hash: txHash });
 
   const write = async (tokenId: bigint, donate: boolean) => {
-    if (!identity) {
-      throw new Error("IdentitySystem is not deployed on this chain");
-    }
+    if (!ensureDeployed(identity)) return;
     const call = {
       address: identity,
       abi: IDENTITY_SYSTEM_ABI,
@@ -296,14 +306,9 @@ export function useFlagToken() {
 
 /** Burn (permanently destroy) a token */
 export function useBurnToken() {
-  const {
-    writeContract,
-    data: txHash,
-    isPending,
-    error,
-    reset,
-  } = useWriteContract();
   const identity = useIdentitySystemAddress();
+  const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
+    useDeployedContract(identity, "IdentitySystem");
   const { donationFor, isPreparing } = useDonation();
 
   const {
@@ -313,9 +318,7 @@ export function useBurnToken() {
   } = useWaitForTransactionReceipt({ hash: txHash });
 
   const write = async (tokenId: bigint, donate: boolean) => {
-    if (!identity) {
-      throw new Error("IdentitySystem is not deployed on this chain");
-    }
+    if (!ensureDeployed(identity)) return;
     const call = {
       address: identity,
       abi: IDENTITY_SYSTEM_ABI,
@@ -339,14 +342,9 @@ export function useBurnToken() {
 
 /** Transfer a token to another wallet */
 export function useTransferToken() {
-  const {
-    writeContract,
-    data: txHash,
-    isPending,
-    error,
-    reset,
-  } = useWriteContract();
   const identity = useIdentitySystemAddress();
+  const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
+    useDeployedContract(identity, "IdentitySystem");
   const { donationFor, isPreparing } = useDonation();
 
   const {
@@ -360,9 +358,7 @@ export function useTransferToken() {
     sendingTo: `0x${string}`,
     donate: boolean
   ) => {
-    if (!identity) {
-      throw new Error("IdentitySystem is not deployed on this chain");
-    }
+    if (!ensureDeployed(identity)) return;
     const call = {
       address: identity,
       abi: IDENTITY_SYSTEM_ABI,
@@ -388,14 +384,9 @@ export function useTransferToken() {
 
 /** Create a profile (calls ProfileSystem which internally mints via IdentitySystem) */
 export function useCreateProfile() {
-  const {
-    writeContract,
-    data: txHash,
-    isPending,
-    error,
-    reset,
-  } = useWriteContract();
   const profile = useProfileSystemAddress();
+  const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
+    useDeployedContract(profile, "ProfileSystem");
   const { donationFor, isPreparing } = useDonation();
 
   const {
@@ -409,9 +400,7 @@ export function useCreateProfile() {
     links: LinkUpdate[],
     donate: boolean
   ) => {
-    if (!profile) {
-      throw new Error("ProfileSystem is not deployed on this chain");
-    }
+    if (!ensureDeployed(profile)) return;
     const call = {
       address: profile,
       abi: PROFILE_SYSTEM_ABI,
@@ -435,14 +424,9 @@ export function useCreateProfile() {
 
 /** Edit a profile — only the given fields and links are written */
 export function useUpdateProfile() {
-  const {
-    writeContract,
-    data: txHash,
-    isPending,
-    error,
-    reset,
-  } = useWriteContract();
   const profile = useProfileSystemAddress();
+  const { writeContract, txHash, isPending, error, reset, ensureDeployed } =
+    useDeployedContract(profile, "ProfileSystem");
   const { donationFor, isPreparing } = useDonation();
 
   const {
@@ -457,9 +441,7 @@ export function useUpdateProfile() {
     links: LinkUpdate[],
     donate: boolean
   ) => {
-    if (!profile) {
-      throw new Error("ProfileSystem is not deployed on this chain");
-    }
+    if (!ensureDeployed(profile)) return;
     const call = {
       address: profile,
       abi: PROFILE_SYSTEM_ABI,
@@ -492,14 +474,16 @@ type DevFeeCall =
 
 /** One dev action at a time; `functionName` says which one the status is for */
 export function useDevFeeWrite() {
+  const identity = useIdentitySystemAddress();
   const {
     writeContract,
-    data: txHash,
+    txHash,
     isPending,
     error,
     reset,
+    ensureDeployed,
     variables,
-  } = useWriteContract();
+  } = useDeployedContract(identity, "IdentitySystem");
 
   const {
     isLoading: isConfirming,
@@ -507,12 +491,8 @@ export function useDevFeeWrite() {
     error: receiptError,
   } = useWaitForTransactionReceipt({ hash: txHash });
 
-  const identity = useIdentitySystemAddress();
-
   const write = (call: DevFeeCall) => {
-    if (!identity) {
-      throw new Error("IdentitySystem is not deployed on this chain");
-    }
+    if (!ensureDeployed(identity)) return;
     writeContract({
       address: identity,
       abi: IDENTITY_SYSTEM_ABI,

@@ -12,6 +12,7 @@ import {
   useProfile,
 } from "./useIdentityReads";
 import { useIsMounted } from "./useIsMounted";
+import { useSystemAddresses } from "./useSystemAddresses";
 
 export function useIdentityGate() {
   const { address, isConnected } = useAccount();
@@ -125,11 +126,18 @@ export function useIdentityGate() {
     profileData,
   ]);
 
-  // A read that has failed will keep retrying and refetching on focus, so
-  // folding its pending state into `isLoading` leaves every consumer stuck on a
-  // spinner forever with nothing on screen explaining why. Surface the first
-  // error instead and let callers render it.
+  // A chain in the wagmi config with no deployment (polygon today) disables
+  // every read, so surface that as an error instead of spinning forever.
+  // Other failed reads keep retrying and refetching on focus, so folding their
+  // pending state into `isLoading` would also leave callers stuck on a spinner.
+  const systemAddresses = useSystemAddresses();
+  const deploymentError =
+    gatedIsConnected && !systemAddresses
+      ? new Error("Contracts are not deployed on this chain")
+      : null;
+
   const error =
+    deploymentError ??
     rootIdError ??
     rootViewError ??
     hasProfileError ??

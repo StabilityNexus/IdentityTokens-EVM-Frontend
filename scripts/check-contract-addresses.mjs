@@ -13,7 +13,7 @@ const ANVIL_PROFILE = "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512";
 process.env.NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS = ANVIL_IDENTITY;
 process.env.NEXT_PUBLIC_PROFILE_SYSTEM_ADDRESS = ANVIL_PROFILE;
 
-const { SYSTEM_ADDRESSES, deploymentAddress } =
+const { SYSTEM_ADDRESSES, DEPLOY_BLOCKS, deploymentAddress } =
   await import("../lib/contracts.ts");
 
 // Configured deployments are used for the local Foundry chain.
@@ -30,6 +30,13 @@ assert.deepEqual(SYSTEM_ADDRESSES[sepolia.id], {
 
 // Chains without a deployment have no entry.
 assert.equal(SYSTEM_ADDRESSES[1], undefined);
+
+// Every chain with addresses also has a deploy block, and the reverse —
+// without the second one the log scan for that chain stays off silently.
+assert.deepEqual(
+  Object.keys(DEPLOY_BLOCKS).sort(),
+  Object.keys(SYSTEM_ADDRESSES).sort()
+);
 
 // Missing values fall back; valid values are kept as written (no checksumming).
 assert.equal(deploymentAddress(undefined, ANVIL_IDENTITY), ANVIL_IDENTITY);

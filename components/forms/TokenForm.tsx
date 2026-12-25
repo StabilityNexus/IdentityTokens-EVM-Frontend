@@ -11,6 +11,7 @@ import { TokenFormProps, TxStatus } from "@/lib/types";
 import { formatTokenId } from "@/lib/tokenId";
 import { TransactionStatus } from "@/components/ui/TransactionStatus";
 import { DonationCheckbox } from "@/components/ui/DonationCheckbox";
+import { useGuardedClose } from "@/hooks/useGuardedClose";
 
 export function TokenForm({
   isOpen,
@@ -65,6 +66,30 @@ export function TokenForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [action, burnToken.isSuccess, transferToken.isSuccess]);
 
+  // Worked out above the early return: the close guard below is a hook.
+  const getTxStatus = (): TxStatus => {
+    if (action === "burning") {
+      if (burnToken.isPending) return "pending";
+      if (burnToken.isConfirming) return "confirming";
+      if (burnToken.isSuccess) return "success";
+      if (burnToken.error) return "error";
+    }
+    if (action === "transferring") {
+      if (transferToken.isPending) return "pending";
+      if (transferToken.isConfirming) return "confirming";
+      if (transferToken.isSuccess) return "success";
+      if (transferToken.error) return "error";
+    }
+    return "idle";
+  };
+
+  const txStatus = getTxStatus();
+  const isSubmitting = txStatus === "pending" || txStatus === "confirming";
+  const { closeNotice, dismiss, requestClose } = useGuardedClose(
+    isSubmitting,
+    onClose
+  );
+
   if (!isOpen || tokenId === undefined) return null;
 
   const handleBurn = () => {
@@ -87,24 +112,6 @@ export function TokenForm({
     transferToken.write(tokenId, recipient, donate);
   };
 
-  const getTxStatus = (): TxStatus => {
-    if (action === "burning") {
-      if (burnToken.isPending) return "pending";
-      if (burnToken.isConfirming) return "confirming";
-      if (burnToken.isSuccess) return "success";
-      if (burnToken.error) return "error";
-    }
-    if (action === "transferring") {
-      if (transferToken.isPending) return "pending";
-      if (transferToken.isConfirming) return "confirming";
-      if (transferToken.isSuccess) return "success";
-      if (transferToken.error) return "error";
-    }
-    return "idle";
-  };
-
-  const txStatus = getTxStatus();
-  const isSubmitting = txStatus === "pending" || txStatus === "confirming";
   const currentError =
     action === "burning" ? burnToken.error : transferToken.error;
   const currentTxHash =
@@ -113,7 +120,7 @@ export function TokenForm({
   return (
     <div
       className="animate-in fade-in fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm duration-200"
-      onClick={onClose}
+      onClick={dismiss}
     >
       <div
         className="animate-in zoom-in-95 relative w-full max-w-xl overflow-hidden rounded-2xl shadow-2xl duration-200 md:max-w-2xl"
@@ -141,7 +148,9 @@ export function TokenForm({
 
           {/* Close */}
           <button
-            onClick={onClose}
+            type="button"
+            onClick={requestClose}
+            aria-label="Close"
             className="ml-4 shrink-0 rounded-full p-2 text-gray-400 transition-colors hover:bg-white/10 hover:text-white"
           >
             <X size={20} />
@@ -221,6 +230,11 @@ export function TokenForm({
                 : "Token transferred successfully!"
             }
           />
+          {closeNotice && (
+            <p role="alert" className="font-utsaha text-xs text-amber-400">
+              {closeNotice}
+            </p>
+          )}
 
           {/* ── Action buttons ── */}
           <div className="mt-2 flex items-center gap-3">

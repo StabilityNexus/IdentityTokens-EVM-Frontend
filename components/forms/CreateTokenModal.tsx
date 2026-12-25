@@ -11,6 +11,7 @@ import { endOfLocalDayTimestamp, toLocalDateInputValue } from "@/lib/date";
 import { CreateTokenModalProps, TxStatus } from "@/lib/types";
 import { TransactionStatus } from "@/components/ui/TransactionStatus";
 import { DonationCheckbox } from "@/components/ui/DonationCheckbox";
+import { useGuardedClose } from "@/hooks/useGuardedClose";
 
 export const tokenSchema = z.object({
   name: z.string().min(1, "Token Name is required"),
@@ -95,8 +96,6 @@ export function CreateTokenModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, createToken.isSuccess]);
 
-  if (!isOpen) return null;
-
   const handleChange = (
     e: React.ChangeEvent<
       HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
@@ -167,6 +166,14 @@ export function CreateTokenModal({
 
   const txStatus = getTxStatus();
   const isSubmitting = txStatus === "pending" || txStatus === "confirming";
+  const { closeNotice, dismiss, requestClose } = useGuardedClose(
+    isSubmitting,
+    handleClose
+  );
+
+  // Below the hooks: a hook can't follow an early return.
+  if (!isOpen) return null;
+
   const currentError = createToken.error;
   const currentTxHash = createToken.txHash;
 
@@ -178,7 +185,7 @@ export function CreateTokenModal({
   return (
     <div
       className="animate-in fade-in fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm duration-200"
-      onClick={handleClose}
+      onClick={dismiss}
     >
       <div
         className="animate-in zoom-in-95 relative w-full max-w-xl rounded-2xl p-6 shadow-2xl duration-200 md:max-w-2xl md:p-8"
@@ -190,7 +197,9 @@ export function CreateTokenModal({
       >
         {/* Close button */}
         <button
-          onClick={handleClose}
+          type="button"
+          onClick={requestClose}
+          aria-label="Close"
           className="absolute top-4 right-4 rounded-full p-2 text-gray-400 transition-colors hover:bg-white/10 hover:text-white"
         >
           <X size={20} />
@@ -359,6 +368,11 @@ export function CreateTokenModal({
             error={currentError}
             successMessage="Token minted successfully!"
           />
+          {closeNotice && (
+            <p role="alert" className="font-utsaha text-xs text-amber-400">
+              {closeNotice}
+            </p>
+          )}
 
           {!hasRootIdentity && (
             <p className="font-utsaha text-xs text-gray-400">

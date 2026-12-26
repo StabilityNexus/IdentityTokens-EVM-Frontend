@@ -74,7 +74,9 @@ export default function Home() {
     );
   }
 
-  if (error) {
+  // A failed first load replaces the page. A failed refetch after that keeps
+  // it (and an accept still confirming in the offers panel) and shows inline.
+  if (error && loadedFor !== loadKey) {
     return (
       <div className="flex h-full items-center justify-center bg-app-bg px-4">
         <div className="max-w-md text-center">
@@ -106,6 +108,15 @@ export default function Home() {
 
   return (
     <main className="flex flex-col gap-6 px-4 pt-9 pb-12 sm:px-6 md:pr-14 md:pl-10">
+      {error && (
+        <p
+          role="alert"
+          className="rounded-2xl border border-card-border bg-card-bg px-4 py-3 font-utsaha text-sm text-gray-400 sm:px-6"
+        >
+          Couldn&rsquo;t refresh your identity, so this may be out of date:{" "}
+          {getContractErrorMessage(error)}
+        </p>
+      )}
       {/* Keyed by chain too: its accepted-offer markers are per chain */}
       <IncomingProfileOffers
         key={`${chainId}:${address}`}

@@ -187,8 +187,20 @@ export function IncomingProfileOffers({
     }
     return `Accepting ${label} failed: ${getContractErrorMessage(error)}`;
   })();
+  // An accept still confirming after the scan already dropped its row
+  const acceptingNote =
+    accept.isLoading &&
+    accepting &&
+    !offers.some((offer) => offer.tokenId === accepting.tokenId)
+      ? `Accepting ${accepting.label}…`
+      : undefined;
   const notes = (
     <>
+      {acceptingNote && (
+        <p role="status" className="font-utsaha text-sm text-gray-400">
+          {acceptingNote}
+        </p>
+      )}
       {listNote && (
         <p role="alert" className="font-utsaha text-sm text-red-400">
           {listNote}
@@ -228,7 +240,7 @@ export function IncomingProfileOffers({
   }
 
   if (offers.length === 0) {
-    if (!accepted && !checking && !listNote) return null;
+    if (!accepted && !checking && !listNote && !acceptingNote) return null;
     return (
       <div className="flex w-full flex-col gap-1 rounded-2xl border border-card-border bg-card-bg px-4 py-3 sm:px-6">
         {notes}
@@ -252,7 +264,7 @@ export function IncomingProfileOffers({
           ? "This wallet already has a profile, and a wallet can hold only one. To accept one of these, first move yours to another wallet (transfer it from its card) or burn it, which can't be undone. The sender can still cancel the transfer until you accept."
           : "Accepting moves the profile, with its username, details, links and attestations, to this wallet."}
       </p>
-      {(accepted || checking || listNote) && (
+      {(accepted || checking || listNote || acceptingNote) && (
         <div className="mt-2">{notes}</div>
       )}
       <ul className="mt-4 flex flex-col gap-3">

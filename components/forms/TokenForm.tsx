@@ -6,9 +6,9 @@ import { X, ChevronDown } from "lucide-react";
 import { useAccount } from "wagmi";
 import { isAddress, isAddressEqual } from "viem";
 import { useBurnToken, useTransferToken } from "@/hooks/useIdentityWrites";
-import { useIdentityGate } from "@/hooks/useIdentityGate";
-import { TokenFormProps, TxStatus } from "@/lib/types";
-import { formatTokenId } from "@/lib/tokenId";
+import { TOKEN_TYPE, type TokenFormProps, type TxStatus } from "@/lib/types";
+import { formatTokenId, tokenTypeOf } from "@/lib/tokenId";
+import { useRefreshProfileState } from "@/hooks/useProfileOffers";
 import { TransactionStatus } from "@/components/ui/TransactionStatus";
 import { DonationCheckbox } from "@/components/ui/DonationCheckbox";
 
@@ -29,7 +29,7 @@ export function TokenForm({
   const [donate, setDonate] = useState(true);
 
   const { address } = useAccount();
-  const { refetchWalletTokens } = useIdentityGate();
+  const refresh = useRefreshProfileState();
   const burnToken = useBurnToken();
   const transferToken = useTransferToken();
 
@@ -55,7 +55,7 @@ export function TokenForm({
       (action === "burning" && burnToken.isSuccess) ||
       (action === "transferring" && transferToken.isSuccess)
     ) {
-      refetchWalletTokens();
+      refresh();
       const timer = setTimeout(() => {
         onSuccess?.();
         onClose();
@@ -66,6 +66,9 @@ export function TokenForm({
   }, [action, burnToken.isSuccess, transferToken.isSuccess]);
 
   if (!isOpen || tokenId === undefined) return null;
+
+  // A profile is only offered: it moves once the recipient accepts
+  const isProfile = tokenTypeOf(tokenId) === TOKEN_TYPE.PROFILE;
 
   const handleBurn = () => {
     if (!showBurnConfirm) {
@@ -158,7 +161,7 @@ export function TokenForm({
               className="font-utsaha text-sm text-gray-400 transition-colors hover:text-white"
               disabled={isSubmitting}
             >
-              {showTransfer ? "▼ Transfer Token" : "▸ Transfer Token"}
+              {`${showTransfer ? "▼" : "▸"} ${isProfile ? "Transfer Profile" : "Transfer Token"}`}
             </button>
 
             {showTransfer && (
@@ -187,7 +190,17 @@ export function TokenForm({
                       role="alert"
                       className="font-utsaha text-xs text-red-400"
                     >
-                      You cannot transfer a token to yourself.
+                      {isProfile
+                        ? "You cannot transfer your profile to yourself."
+                        : "You cannot transfer a token to yourself."}
+                    </p>
+                  )}
+                  {isProfile && (
+                    <p className="font-utsaha text-xs text-gray-400">
+                      The profile moves only when the recipient accepts the
+                      transfer. Until then it stays yours: you can cancel the
+                      transfer from your token list, a new transfer replaces it,
+                      and burning the profile ends it.
                     </p>
                   )}
                 </div>
@@ -197,8 +210,12 @@ export function TokenForm({
                   className="w-full rounded-lg bg-brand-blue py-2 font-utsaha text-white transition-all hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {action === "transferring" && isSubmitting
-                    ? "Transferring…"
-                    : "Transfer"}
+                    ? isProfile
+                      ? "Sending transfer…"
+                      : "Transferring…"
+                    : isProfile
+                      ? "Send transfer"
+                      : "Transfer"}
                 </button>
               </form>
             )}
@@ -218,7 +235,9 @@ export function TokenForm({
             successMessage={
               action === "burning"
                 ? "Token burned permanently!"
-                : "Token transferred successfully!"
+                : isProfile
+                  ? "Transfer sent, waiting for the recipient to accept."
+                  : "Token transferred successfully!"
             }
           />
 

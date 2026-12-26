@@ -1,3 +1,49 @@
+import { decodeErrorResult, type Hex } from "viem";
+import { IDENTITY_SYSTEM_ABI, PROFILE_SYSTEM_ABI } from "./contracts";
+
+const CONTRACT_ERRORS_ABI = [...IDENTITY_SYSTEM_ABI, ...PROFILE_SYSTEM_ABI];
+
+/** The contract error a raw revert payload encodes, if it is one of ours. */
+function errorNameFor(data: Hex): string | undefined {
+  try {
+    return decodeErrorResult({ abi: CONTRACT_ERRORS_ABI, data }).errorName;
+  } catch {
+    return undefined;
+  }
+}
+
+const REVERT_DATA = /^0x[0-9a-fA-F]{8,}$/;
+
+/** The error and its causes, at most 10 deep, so a self-referencing chain can't loop. */
+function causeChain(error: unknown): Record<string, unknown>[] {
+  const chain: Record<string, unknown>[] = [];
+  let node: unknown = error;
+  for (let depth = 0; node && depth < 10; depth += 1) {
+    const current = node as Record<string, unknown>;
+    chain.push(current);
+    node = current.cause;
+  }
+  return chain;
+}
+
+/**
+ * The contract error behind a revert that viem couldn't decode, from the raw
+ * revert data on the error or its causes. A reverted receipt is replayed with
+ * no ABI: geth-style nodes return that data in the RPC error's `data`, and
+ * Anvil also writes it into the message ("custom error 0x0c296c8a").
+ */
+function rawRevertName(error: unknown, text: string): string | undefined {
+  for (const current of causeChain(error)) {
+    const data = current.data;
+    if (typeof data === "string" && REVERT_DATA.test(data)) {
+      const name = errorNameFor(data as Hex);
+      if (name) return name;
+    }
+  }
+  const fromText = /custom error (0x[0-9a-fA-F]{8,})/.exec(text)?.[1];
+  return fromText ? errorNameFor(fromText as Hex) : undefined;
+}
+
 const CONTRACT_ERROR_MESSAGES: Record<string, string> = {
   // Transfer
   RootNonTransferable: "Your identity can't be transferred to another wallet.",
@@ -16,7 +62,12 @@ const CONTRACT_ERROR_MESSAGES: Record<string, string> = {
 
   // Profile
   AlreadyMintedProfile: "You already have a profile.",
-  RecipientAlreadyHasProfile: "The recipient already has a profile.",
+  RecipientAlreadyHasProfile:
+    "The receiving wallet already has a profile. It has to move that profile to another wallet or burn it first.",
+  NoPendingProfileTransfer:
+    "This profile transfer is no longer open. It was accepted or cancelled, or the profile was burned.",
+  NotPendingProfileRecipient:
+    "This profile transfer is for a different wallet.",
   ProfileNameRequired: "Profile name is required.",
   ProfileUsernameRequired: "Username is required.",
   ProfileUsernameTaken: "This username is already taken.",
@@ -48,6 +99,7 @@ const CONTRACT_ERROR_MESSAGES: Record<string, string> = {
   // Flag
   AlreadyFlaggedByRoot: "You have already flagged this token.",
   CannotFlagOwnToken: "You cannot flag your own token.",
+  RootTooNew: "Your identity must be at least 30 days old to flag tokens.",
 
   // Admin
   NotAdmin: "Only the admin can perform this action.",
@@ -70,12 +122,8 @@ const CONTRACT_ERROR_MESSAGES: Record<string, string> = {
  */
 function collectErrorText(error: unknown): string {
   const parts: string[] = [];
-  let node: unknown = error;
 
-  // Bounded, so a self-referencing cause chain cannot loop forever.
-  for (let depth = 0; node && depth < 10; depth += 1) {
-    const current = node as Record<string, unknown>;
-
+  for (const current of causeChain(error)) {
     for (const key of [
       "shortMessage",
       "details",
@@ -95,8 +143,6 @@ function collectErrorText(error: unknown): string {
 
     const data = current.data as Record<string, unknown> | undefined;
     if (typeof data?.errorName === "string") parts.push(data.errorName);
-
-    node = current.cause;
   }
 
   return parts.join("\n");
@@ -131,6 +177,11 @@ export function getContractErrorMessage(error: unknown): string {
   // the word boundaries keep one error name from matching inside a longer one.
   const errorText =
     typeof error === "string" ? error : collectErrorText(errObj);
+
+  const rawName = rawRevertName(error, errorText);
+  if (rawName && CONTRACT_ERROR_MESSAGES[rawName]) {
+    return CONTRACT_ERROR_MESSAGES[rawName];
+  }
 
   for (const [errorName, message] of Object.entries(CONTRACT_ERROR_MESSAGES)) {
     if (new RegExp(`\\b${errorName}\\b`).test(errorText)) {

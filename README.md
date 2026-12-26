@@ -77,12 +77,12 @@ Decentralized Identity Tokens let anyone create and own a digital identity on th
 
 ## 📜 Deployed Smart Contracts
 
-The official smart contracts for Decentralized Identity Tokens are deployed on **Ethereum Sepolia (v0.0.6)**:
+The official smart contracts for Decentralized Identity Tokens are deployed on **Ethereum Sepolia (v0.0.7)**:
 
 | Contract           | Address                                      | Explorer Link                                                                                        |
 | :----------------- | :------------------------------------------- | :--------------------------------------------------------------------------------------------------- |
-| **IdentitySystem** | `0x15253A56CD3EbC2893914C2139094dc92a42c016` | [View on Etherscan](https://sepolia.etherscan.io/address/0x15253A56CD3EbC2893914C2139094dc92a42c016) |
-| **ProfileSystem**  | `0x17dc6AA09432d61ca630b523DAF01fB2b98Bd58D` | [View on Etherscan](https://sepolia.etherscan.io/address/0x17dc6AA09432d61ca630b523DAF01fB2b98Bd58D) |
+| **IdentitySystem** | `0x8C1940e044B4e2f63E36B1c1312DdeE3Af9e5b8b` | [View on Etherscan](https://sepolia.etherscan.io/address/0x8C1940e044B4e2f63E36B1c1312DdeE3Af9e5b8b) |
+| **ProfileSystem**  | `0xD09656B0E65dcf9Eb58d802c3A731Ae5008AE63F` | [View on Etherscan](https://sepolia.etherscan.io/address/0xD09656B0E65dcf9Eb58d802c3A731Ae5008AE63F) |
 
 ---
 
@@ -156,9 +156,9 @@ npm install
 2. Open `.env.local`:
 
    ```env
-   # Contract Addresses (Defaults to Sepolia v0.0.6)
-   NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS=0x15253A56CD3EbC2893914C2139094dc92a42c016
-   NEXT_PUBLIC_PROFILE_SYSTEM_ADDRESS=0x17dc6AA09432d61ca630b523DAF01fB2b98Bd58D
+   # Contract Addresses (Defaults to Sepolia v0.0.7)
+   NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS=0x8C1940e044B4e2f63E36B1c1312DdeE3Af9e5b8b
+   NEXT_PUBLIC_PROFILE_SYSTEM_ADDRESS=0xD09656B0E65dcf9Eb58d802c3A731Ae5008AE63F
    ```
 
 ---

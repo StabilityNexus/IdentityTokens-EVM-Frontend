@@ -1,13 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import {
-  useAccount,
-  usePublicClient,
-  useWriteContract,
-  useWaitForTransactionReceipt,
-} from "wagmi";
-import { toHex, type ContractFunctionParameters } from "viem";
+import { useEffect, useState } from "react";
+import { useAccount, usePublicClient, useWriteContract } from "wagmi";
+import { toHex, type ContractFunctionParameters, type Hash } from "viem";
 import {
   IDENTITY_SYSTEM_ADDRESS,
   IDENTITY_SYSTEM_ABI,
@@ -18,6 +13,12 @@ import {
 import { donationAmount } from "@/lib/devFee";
 import type { FieldUpdate, LinkUpdate } from "@/lib/profileData";
 import { useDevFee } from "@/hooks/useIdentityReads";
+import { useCheckedReceipt } from "./useCheckedReceipt";
+import {
+  latestAttempt,
+  offerStillMatches,
+  type ExpectedOffer,
+} from "@/lib/profileOffers";
 
 /**
  * The optional donation to AOSSIE for one call: its estimated gas fee times the
@@ -73,7 +74,7 @@ export function useCreateRootIdentity({ chainId }: { chainId?: number } = {}) {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash, chainId });
+  } = useCheckedReceipt({ hash: txHash, chainId });
 
   const write = async (displayName: string, donate: boolean) => {
     const call = {
@@ -112,7 +113,7 @@ export function useCreateToken() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useCheckedReceipt({ hash: txHash });
 
   const write = async (
     params: {
@@ -166,7 +167,7 @@ export function useAttestToken() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useCheckedReceipt({ hash: txHash });
 
   const write = async (
     tokenId: bigint,
@@ -209,7 +210,7 @@ export function useRevokeAttestation() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useCheckedReceipt({ hash: txHash });
 
   const write = async (tokenId: bigint, donate: boolean) => {
     const call = {
@@ -248,7 +249,7 @@ export function useFlagToken() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useCheckedReceipt({ hash: txHash });
 
   const write = async (tokenId: bigint, donate: boolean) => {
     const call = {
@@ -287,7 +288,7 @@ export function useBurnToken() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useCheckedReceipt({ hash: txHash });
 
   const write = async (tokenId: bigint, donate: boolean) => {
     const call = {
@@ -311,7 +312,7 @@ export function useBurnToken() {
   };
 }
 
-/** Transfer a token to another wallet */
+/** Transfer a token to another wallet; a profile token is only offered until the recipient accepts it */
 export function useTransferToken() {
   const {
     writeContract,
@@ -326,7 +327,7 @@ export function useTransferToken() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useCheckedReceipt({ hash: txHash });
 
   const write = async (
     tokenId: bigint,
@@ -354,6 +355,158 @@ export function useTransferToken() {
   };
 }
 
+/** Accept a profile token offered to the connected wallet */
+export function useAcceptProfileTransfer() {
+  return useProfileOfferWrite("acceptProfileTransfer");
+}
+
+/** Withdraw the pending offer of a profile token the connected wallet holds */
+export function useCancelProfileTransfer() {
+  return useProfileOfferWrite("cancelProfileTransfer");
+}
+
+/** The offer changed between the confirm and the send, or couldn't be checked. */
+export class OfferChangedError extends Error {
+  constructor(cause?: unknown) {
+    super(
+      cause === undefined
+        ? "This transfer changed since you confirmed it. Check it again before you continue."
+        : "Couldn't check the transfer before sending. Try again.",
+      { cause }
+    );
+    this.name = "OfferChangedError";
+  }
+}
+
+function useProfileOfferWrite(
+  functionName: "acceptProfileTransfer" | "cancelProfileTransfer"
+) {
+  const { writeContract, isPending, error, reset } = useWriteContract();
+  const { donationFor, isPreparing } = useDonation();
+  const publicClient = usePublicClient();
+  // The send is bound to the account that started it: a wallet switched to
+  // another account meanwhile refuses it instead of prompting that account.
+  const { address: account } = useAccount();
+  const [changed, setChanged] = useState<OfferChangedError | null>(null);
+  const [isChecking, setIsChecking] = useState(false);
+  // The last transaction sent and the chain it went to, set together once the
+  // wallet returns its hash: its receipt is looked up there even if the
+  // wallet switches networks before it lands, and a later attempt that is
+  // rejected or fails can't pair this hash with another chain.
+  const [sent, setSent] = useState<{ hash: Hash; chainId: number }>();
+  // reset() and a newer attempt end the one in flight: it stops at its next
+  // step instead of opening a wallet prompt or recording an old hash.
+  const [attempts] = useState(latestAttempt);
+  // Unmounting ends it too, so a check still running can't prompt after.
+  useEffect(() => () => attempts.cancel(), [attempts]);
+
+  const {
+    data: receipt,
+    isLoading: isConfirming,
+    isSuccess,
+    error: receiptError,
+  } = useCheckedReceipt({
+    hash: sent?.hash,
+    chainId: sent?.chainId,
+  });
+
+  /**
+   * The contract takes only the token id, so the offer shown is re-read just
+   * before sending: if it was replaced or accepted elsewhere since the
+   * confirm, nothing is sent. A change in the seconds before the block lands
+   * can still slip through; binding the offer itself would need the contract.
+   */
+  const write = async (
+    tokenId: bigint,
+    donate: boolean,
+    expected: ExpectedOffer
+  ) => {
+    const isCurrent = attempts.start();
+    const from = account;
+    setChanged(null);
+    setSent(undefined);
+    if (!publicClient) {
+      setChanged(new OfferChangedError(new Error("No RPC client")));
+      return;
+    }
+    // The send is bound to the chain checked here: if the wallet switches
+    // networks meanwhile, wagmi refuses it instead of sending it there.
+    const chainId = publicClient.chain.id;
+    const call = {
+      address: IDENTITY_SYSTEM_ADDRESS,
+      abi: IDENTITY_SYSTEM_ABI,
+      functionName,
+      args: [tokenId],
+    } as const;
+    setIsChecking(true);
+    try {
+      // The donation is prepared first, so the offer check below is the last
+      // thing awaited before the send.
+      const value = await donationFor(call, donate);
+      if (!isCurrent()) return;
+      const read =
+        (name: "pendingProfileTransfer" | "ownerOf") =>
+        (id: bigint, blockNumber: bigint) =>
+          publicClient.readContract({
+            address: IDENTITY_SYSTEM_ADDRESS,
+            abi: IDENTITY_SYSTEM_ABI,
+            functionName: name,
+            args: [id],
+            blockNumber,
+          });
+      // Uncached, so the head isn't older than the offer the user saw
+      const latest = await publicClient.getBlockNumber({ cacheTime: 0 });
+      if (!isCurrent()) return;
+      const matches = await offerStillMatches({
+        chainId,
+        tokenId,
+        expected,
+        latest,
+        readPending: read("pendingProfileTransfer"),
+        readOwner: read("ownerOf"),
+      });
+      if (!isCurrent()) return;
+      if (!matches) {
+        setChanged(new OfferChangedError());
+        return;
+      }
+      writeContract(
+        { ...call, chainId, value, account: from },
+        {
+          onSuccess: (hash) => {
+            if (isCurrent()) setSent({ hash, chainId });
+          },
+        }
+      );
+    } catch (cause) {
+      if (isCurrent()) setChanged(new OfferChangedError(cause));
+    } finally {
+      if (isCurrent()) setIsChecking(false);
+    }
+  };
+
+  return {
+    write,
+    txHash: sent?.hash,
+    /** Block of the confirmed transaction, once it has landed */
+    receiptBlock: receipt?.blockNumber,
+    /** The chain that block is on: the one the transaction was sent to */
+    receiptChainId: sent?.chainId,
+    isPending: isChecking || isPreparing || isPending,
+    isConfirming,
+    isSuccess,
+    isLoading: isChecking || isPreparing || isPending || isConfirming,
+    error: changed ?? error ?? receiptError,
+    reset: () => {
+      attempts.cancel();
+      setChanged(null);
+      setSent(undefined);
+      setIsChecking(false);
+      reset();
+    },
+  };
+}
+
 // ProfileSystem Writes
 
 /** Create a profile (calls ProfileSystem which internally mints via IdentitySystem) */
@@ -371,7 +524,7 @@ export function useCreateProfile() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useCheckedReceipt({ hash: txHash });
 
   const write = async (
     data: ProfileMetadata,
@@ -414,7 +567,7 @@ export function useUpdateProfile() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useCheckedReceipt({ hash: txHash });
 
   const write = async (
     tokenId: bigint,
@@ -467,7 +620,7 @@ export function useDevFeeWrite() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useCheckedReceipt({ hash: txHash });
 
   const write = (call: DevFeeCall) => {
     writeContract({

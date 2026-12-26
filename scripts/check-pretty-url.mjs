@@ -3,49 +3,44 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { resolveTarget } from "../lib/prettyUrl.ts";
 
-if (process.env.NEXT_PUBLIC_BASE_PATH === "/dit") {
-  assert.equal(
-    resolveTarget("/dit/alice.png", "?ref=one", "#bio"),
-    "/profile?ref=one&u=alice.png#bio"
-  );
-  assert.equal(resolveTarget("/dit/_next/static/missing.js", "", ""), null);
-  console.log("pretty URLs with base path: all checks passed");
+if (!process.argv.includes("--worker")) {
+  for (const basePath of ["", "/dit"]) {
+    execFileSync(
+      process.execPath,
+      [
+        ...process.execArgv,
+        "node_modules/jiti/lib/jiti-cli.mjs",
+        "scripts/check-pretty-url.mjs",
+        "--worker",
+      ],
+      {
+        env: { ...process.env, NEXT_PUBLIC_BASE_PATH: basePath },
+        stdio: "inherit",
+      }
+    );
+  }
   process.exit(0);
 }
 
-execFileSync(
-  process.execPath,
-  ["node_modules/jiti/lib/jiti-cli.mjs", "scripts/check-pretty-url.mjs"],
-  {
-    env: { ...process.env, NEXT_PUBLIC_BASE_PATH: "/dit" },
-    stdio: "inherit",
-  }
-);
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+const resolve = (path, search = "", hash = "") =>
+  resolveTarget(`${basePath}${path}`, search, hash);
 
 for (const username of ["alice.png", "alice.json", "alice.js", "alice.css"]) {
-  assert.equal(resolveTarget(`/${username}`, "", ""), `/profile?u=${username}`);
+  assert.equal(resolve(`/${username}`), `/profile?u=${username}`);
 }
 assert.equal(
-  resolveTarget("/Alice.PNG", "?ref=one", "#bio"),
+  resolve("/Alice.PNG", "?ref=one", "#bio"),
   "/profile?ref=one&u=alice.png#bio"
 );
+assert.equal(resolve("/alice.example"), "/profile?u=alice.example");
+assert.equal(resolve("/profile"), null);
+assert.equal(resolve("/_next/static/missing.js"), null);
+assert.equal(resolve("/bad-name.png"), null);
+assert.equal(resolve("/pf-1234567890"), "/profile?u=pf-1234567890");
+assert.equal(resolve("/tk-1234567890"), "/discover?q=tk-1234567890");
 assert.equal(
-  resolveTarget("/alice.example", "", ""),
-  "/profile?u=alice.example"
-);
-assert.equal(resolveTarget("/profile", "", ""), null);
-assert.equal(resolveTarget("/_next/static/missing.js", "", ""), null);
-assert.equal(resolveTarget("/bad-name.png", "", ""), null);
-assert.equal(
-  resolveTarget("/pf-1234567890", "", ""),
-  "/profile?u=pf-1234567890"
-);
-assert.equal(
-  resolveTarget("/tk-1234567890", "", ""),
-  "/discover?q=tk-1234567890"
-);
-assert.equal(
-  resolveTarget("/0x1234567890123456789012345678901234567890", "", ""),
+  resolve("/0x1234567890123456789012345678901234567890"),
   "/wallet?u=0x1234567890123456789012345678901234567890"
 );
-console.log("pretty URLs: all checks passed");
+console.log(`pretty URLs (${basePath || "root"}): all checks passed`);

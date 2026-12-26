@@ -394,11 +394,11 @@ export function describe(item: AppNotification): string {
     case "accepted":
       return `You accepted ${token} from ${who}`;
     case "profileOffered":
-      return `${who} offered you ${token}. Accept it on Home`;
+      return `Profile Transfer by ${who}: ${token}. Accept it on Home`;
     case "profileOfferWithdrawn":
-      return `The offer of ${token} from ${who} was withdrawn`;
+      return `The Profile Transfer of ${token} from ${who} was cancelled`;
     case "offerAccepted":
-      return `${who} accepted your offer of ${token}`;
+      return `${who} accepted your Profile Transfer of ${token}`;
     case "flagged":
       return `${who} flagged ${token}, ${item.value} ${item.value === "1" ? "flag" : "flags"} in total`;
     case "autoFlagged":

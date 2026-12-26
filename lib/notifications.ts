@@ -1,6 +1,6 @@
 import { truncateAddress } from "./helpers";
 import { formatTokenId, tokenTypeOf } from "./tokenId";
-import { readKey, removeKey, writeKey } from "./storage";
+import { readKey, writeKey } from "./storage";
 import { TOKEN_TYPE, type TokenAttester } from "./types";
 
 const KINDS = [
@@ -567,11 +567,32 @@ function parseState(raw: string | null | undefined): NotificationState | null {
   }
 }
 
-/** `stored` and `next` merged: the later cursor and read time, all items. */
+/**
+ * `stored` and `next` merged: the later cursor and read time, all items. When
+ * `stored` has scanned at least as far as `next` (another tab moved on),
+ * its offer rows decide: the offer limit may have dropped one that `next`,
+ * from an older scan or a tab's memory, still has.
+ */
 function mergeState(
   stored: NotificationState,
   next: Partial<NotificationState>
 ): NotificationState {
+  if (
+    next.cursor != null &&
+    next.items &&
+    maxBlock(stored.cursor, next.cursor) === stored.cursor
+  ) {
+    const kept = new Set(stored.items.map((item) => item.id));
+    next = {
+      ...next,
+      items: next.items.filter(
+        (item) =>
+          (item.kind !== "profileOffered" &&
+            item.kind !== "profileOfferWithdrawn") ||
+          kept.has(item.id)
+      ),
+    };
+  }
   return {
     cursor: maxBlock(stored.cursor, next.cursor ?? null),
     lastReadAt:
@@ -595,7 +616,8 @@ const v1Key = (key: string) =>
 /**
  * What storage and this tab's memory hold for `key`, merged. With nothing
  * under a v2 key yet, the v1 key's read time carries over, so moving to v2
- * keeps unread rows unread (the first v2 scan re-reads the history).
+ * keeps unread rows unread (the first v2 scan re-reads the history). The v1
+ * key stays, for a tab or build still on it, and isn't read once v2 exists.
  */
 export function loadState(key: string): NotificationState {
   const stored = parseState(readKey(key));
@@ -608,7 +630,11 @@ export function loadState(key: string): NotificationState {
     return { ...EMPTY_STATE, lastReadAt };
   }
   if (!stored || !remembered) return stored ?? remembered ?? EMPTY_STATE;
-  return mergeState(stored, remembered);
+  // Into whichever scanned further, so its offer rows decide (memory is
+  // ahead when writes fail).
+  return maxBlock(stored.cursor, remembered.cursor) === stored.cursor
+    ? mergeState(stored, remembered)
+    : mergeState(remembered, stored);
 }
 
 /** Merges `next` into what's stored, so two open tabs don't undo each other. */
@@ -620,9 +646,6 @@ export function saveState(
   const raw = JSON.stringify(merged);
   memoryStates.set(key, raw);
   writeKey(key, raw);
-  // Its read time now lives here.
-  const old = v1Key(key);
-  if (old) removeKey(old);
   return merged;
 }
 

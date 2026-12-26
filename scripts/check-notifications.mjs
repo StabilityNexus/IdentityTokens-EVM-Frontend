@@ -816,7 +816,7 @@ assert.deepEqual(
   );
 
   // Moving the key to v2 keeps the v1 read time, so unread rows stay unread,
-  // and the v1 key goes once v2 is saved. Other keys are left alone.
+  // and the v1 key stays for a tab or build still on it.
   const v1 = storageKey(1, ALICE, ME).replace(":v2:", ":v1:");
   const v2 = storageKey(1, ALICE, ME);
   gapStore.set(
@@ -833,9 +833,217 @@ assert.deepEqual(
   ];
   const saved = saveState(v2, { cursor: "1000", items: rows });
   assert.equal(unreadCount(bellItems(saved.items), saved.lastReadAt), 2);
-  assert.equal(gapStore.has(v1), false, "v1 key removed");
-  saveState("plain", { cursor: "1" });
-  assert.equal(gapStore.has("plain"), true, "a key without :v2: isn't removed");
+  assert.equal(gapStore.has(v1), true, "v1 key kept for a tab still on it");
+  // Once v2 exists, v1 isn't read again
+  gapStore.set(
+    v1,
+    JSON.stringify({ cursor: "900", lastReadAt: 999, items: [] })
+  );
+  assert.equal(loadState(v2).lastReadAt, 50);
+
+  // A v2 write that fails (storage full) leaves v1 in place
+  const v1b = storageKey(1, ALICE, BOB).replace(":v2:", ":v1:");
+  gapStore.set(
+    v1b,
+    JSON.stringify({ cursor: "900", lastReadAt: 40, items: [] })
+  );
+  const setItem = globalThis.window.localStorage.setItem;
+  globalThis.window.localStorage.setItem = () => {
+    throw new Error("QuotaExceededError");
+  };
+  try {
+    saveState(storageKey(1, ALICE, BOB), { cursor: "1000", items: rows });
+  } finally {
+    globalThis.window.localStorage.setItem = setItem;
+  }
+  assert.equal(
+    JSON.parse(gapStore.get(v1b)).lastReadAt,
+    40,
+    "v1 survives a failed write"
+  );
+}
+
+// A tab's remembered offer row doesn't come back once storage has scanned
+// further and dropped it. Tab A stores offer X (cursor 100) and keeps it in
+// memory. Tab B, from storage only, later reads X's cancel and 20 newer
+// offers (the limit drops X's rows), then accepts one of them (19 left), and
+// stores cursor 500. Tab A's next load must not show X again.
+{
+  const tabStore = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) => tabStore.get(k) ?? null,
+      setItem: (k, v) => tabStore.set(k, v),
+      removeItem: (k) => tabStore.delete(k),
+    },
+  };
+  const X = String(30000000999n);
+  const offerRow = (id, tokenId, at) => ({
+    id,
+    kind: "profileOffered",
+    tokenId,
+    at,
+    block: String(at),
+  });
+  const first = saveState("offer-tabs", {
+    cursor: "100",
+    items: [offerRow("0xa0:0", X, 100)],
+  });
+  assert.ok(
+    first.items.some((i) => i.tokenId === X),
+    "tab A holds X"
+  );
+  const newer = Array.from({ length: 20 }, (_, i) =>
+    offerRow(`0xb${i}:0`, String(30000000000n + BigInt(i)), 200 + i)
+  );
+  // Tab B's two scans, each merged into storage with the offer limit: first
+  // X's cancel and 20 newer offers, then its accept of one of them. Tab B
+  // writes storage directly (its memory isn't tab A's).
+  const merge = (rows, more) =>
+    limitOfferRows(
+      [...rows, ...more].sort((a, b) => b.at - a.at),
+      (i) => i
+    );
+  const scan1 = merge(JSON.parse(tabStore.get("offer-tabs")).items, [
+    {
+      id: "0xa1:0",
+      kind: "profileOfferWithdrawn",
+      tokenId: X,
+      at: 150,
+      block: "150",
+    },
+    ...newer,
+  ]);
+  const scan2 = merge(scan1, [
+    {
+      id: "0xc0:0",
+      kind: "accepted",
+      tokenId: newer[19].tokenId,
+      at: 400,
+      block: "400",
+    },
+  ]);
+  const storedByB = { cursor: "500", lastReadAt: null, items: scan2 };
+  assert.ok(
+    !storedByB.items.some((i) => i.tokenId === X),
+    "B dropped X's rows"
+  );
+  assert.equal(
+    storedByB.items.filter((i) => i.kind === "profileOffered").length,
+    19
+  );
+  tabStore.set("offer-tabs", JSON.stringify(storedByB));
+  const seenByA = loadState("offer-tabs");
+  assert.ok(!seenByA.items.some((i) => i.tokenId === X), "X stays withdrawn");
+  assert.equal(seenByA.cursor, "500");
+
+  // A scan that started before tab B moved on can't bring X back either:
+  // tab A saves its rows from blocks up to 450 after storage reached 500.
+  const scanned = saveState("offer-tabs", {
+    cursor: "450",
+    items: [
+      offerRow("0xa0:0", X, 100),
+      {
+        id: "0xa1:0",
+        kind: "profileOfferWithdrawn",
+        tokenId: X,
+        at: 150,
+        block: "150",
+      },
+    ],
+  });
+  assert.ok(
+    !scanned.items.some((i) => i.tokenId === X),
+    "in-flight scan: X stays out"
+  );
+  assert.equal(scanned.cursor, "500");
+  // At the same cursor too (another tab read the same blocks and dropped it)
+  const same = saveState("offer-tabs", {
+    cursor: "500",
+    items: [offerRow("0xa0:0", X, 100)],
+  });
+  assert.ok(
+    !same.items.some((i) => i.tokenId === X),
+    "equal cursor: X stays out"
+  );
+  // A newer scan's rows are kept
+  const newerScan = saveState("offer-tabs", {
+    cursor: "600",
+    items: [offerRow("0xe0:0", String(30000000777n), 550)],
+  });
+  assert.ok(
+    newerScan.items.some((i) => i.id === "0xe0:0"),
+    "newer scan kept"
+  );
+
+  // Memory ahead of stale storage (writes failing) decides too. Storage keeps
+  // X from cursor 100; memory reads X's cancel and 20 newer offers (the limit
+  // drops X's rows), then an accept of one of them (19 left).
+  const stuck = new Map([
+    [
+      "stale",
+      JSON.stringify({
+        cursor: "100",
+        lastReadAt: null,
+        items: [offerRow("0xf0:0", X, 100)],
+      }),
+    ],
+  ]);
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) => stuck.get(k) ?? null,
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+    },
+  };
+  saveState("stale", {
+    cursor: "300",
+    items: [
+      {
+        id: "0xf1:0",
+        kind: "profileOfferWithdrawn",
+        tokenId: X,
+        at: 150,
+        block: "150",
+      },
+      ...newer,
+    ],
+  });
+  saveState("stale", {
+    cursor: "400",
+    items: [
+      {
+        id: "0xf2:0",
+        kind: "accepted",
+        tokenId: newer[19].tokenId,
+        at: 400,
+        block: "400",
+      },
+    ],
+  });
+  assert.ok(
+    !loadState("stale").items.some((i) => i.tokenId === X),
+    "stale storage doesn't restore X"
+  );
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) => tabStore.get(k) ?? null,
+      setItem: (k, v) => tabStore.set(k, v),
+      removeItem: (k) => tabStore.delete(k),
+    },
+  };
+
+  // Memory ahead of storage (a failed write) still fills in what storage lacks
+  saveState("ahead", { cursor: "300", items: [offerRow("0xd0:0", X, 300)] });
+  tabStore.set(
+    "ahead",
+    JSON.stringify({ cursor: "200", lastReadAt: null, items: [] })
+  );
+  assert.ok(
+    loadState("ahead").items.some((i) => i.tokenId === X),
+    "memory ahead kept"
+  );
 }
 
 console.log("notifications: all checks passed");

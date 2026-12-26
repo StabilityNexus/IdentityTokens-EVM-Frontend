@@ -34,6 +34,9 @@ jobs:
       - name: Run Lint
         run: npm run lint
 
+      - name: Check short profile URLs
+        run: npm run check:pretty-url
+
       - name: Lint Successful
         run: echo "Lint checks passed"
 

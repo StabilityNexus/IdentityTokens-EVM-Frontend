@@ -1,6 +1,6 @@
 import { truncateAddress } from "./helpers";
 import { formatTokenId, tokenTypeOf } from "./tokenId";
-import { readKey, writeKey } from "./storage";
+import { readKey, removeKey, writeKey } from "./storage";
 import { TOKEN_TYPE, type TokenAttester } from "./types";
 
 const KINDS = [
@@ -326,12 +326,30 @@ export function staleReads(
 
 /**
  * The bell's rows: log and attestation rows merged newest first, without the
- * kinds that aren't listed (see `isShown`).
+ * kinds that aren't listed (see `isShown`). An offer row from before a gap is
+ * left out too: its cancel may be in the skipped blocks (Home still lists the
+ * offers that are open).
  */
 export function bellItems(
   ...lists: (readonly AppNotification[])[]
 ): AppNotification[] {
-  return mergeItems(...lists).filter(isShown);
+  const items = mergeItems(...lists);
+  const gaps = items.flatMap((item) => {
+    const match = item.kind === "gap" ? /^gap:(\d+)$/.exec(item.id) : null;
+    return match ? [BigInt(match[1])] : [];
+  });
+  const lastGap =
+    gaps.length > 0 ? gaps.reduce((a, b) => (a > b ? a : b)) : null;
+  return items.filter(
+    (item) =>
+      isShown(item) &&
+      !(
+        item.kind === "profileOffered" &&
+        lastGap !== null &&
+        item.block !== undefined &&
+        BigInt(item.block) <= lastGap
+      )
+  );
 }
 
 /** Items newer than the last time the panel was closed. */
@@ -570,10 +588,25 @@ function mergeState(
   };
 }
 
-/** What storage and this tab's memory hold for `key`, merged. */
+/** The v1 key a v2 key replaced, if `key` is one. */
+const v1Key = (key: string) =>
+  key.includes(":v2:") ? key.replace(":v2:", ":v1:") : undefined;
+
+/**
+ * What storage and this tab's memory hold for `key`, merged. With nothing
+ * under a v2 key yet, the v1 key's read time carries over, so moving to v2
+ * keeps unread rows unread (the first v2 scan re-reads the history).
+ */
 export function loadState(key: string): NotificationState {
   const stored = parseState(readKey(key));
   const remembered = parseState(memoryStates.get(key));
+  if (!stored && !remembered) {
+    const old = v1Key(key);
+    const lastReadAt = old
+      ? (parseState(readKey(old))?.lastReadAt ?? null)
+      : null;
+    return { ...EMPTY_STATE, lastReadAt };
+  }
   if (!stored || !remembered) return stored ?? remembered ?? EMPTY_STATE;
   return mergeState(stored, remembered);
 }
@@ -587,6 +620,9 @@ export function saveState(
   const raw = JSON.stringify(merged);
   memoryStates.set(key, raw);
   writeKey(key, raw);
+  // Its read time now lives here.
+  const old = v1Key(key);
+  if (old) removeKey(old);
   return merged;
 }
 

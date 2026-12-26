@@ -755,4 +755,87 @@ assert.deepEqual(
   assert.equal(kept.length, OFFER_ROWS + 1);
 }
 
+// An offer stored before a catch-up gap is left out of the bell: its cancel
+// may be in the skipped blocks. Offer at 100; the next scan, budget 1, reads
+// only 4501-5000, so the cancel at 150 is skipped.
+{
+  const gapStore = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) => gapStore.get(k) ?? null,
+      setItem: (k, v) => gapStore.set(k, v),
+      removeItem: (k) => gapStore.delete(k),
+    },
+  };
+  const at100 = {
+    ...offer("ProfileTransferOffered", ALICE, ME),
+    blockNumber: 100n,
+  };
+  const at150 = {
+    ...offer("ProfileTransferCancelled", ALICE, ME),
+    blockNumber: 150n,
+  };
+  const chain = [at100, at150];
+  const getLogs = async (from, to) =>
+    chain.filter((l) => l.blockNumber >= from && l.blockNumber <= to);
+  const stored = (logs) =>
+    keepNewest(
+      logs.flatMap((l) => {
+        const item = classify(l, ctx);
+        return item ? [{ log: l, item }] : [];
+      })
+    ).map(({ log: l, item }) => ({
+      ...item,
+      at: Number(l.blockNumber),
+      block: l.blockNumber.toString(),
+    }));
+  const first = await scanLogs(getLogs, 0n, 100n, { range: 500n, budget: 50 });
+  saveState("gap", { cursor: "100", items: stored(first.logs) });
+  const next = await scanLogs(getLogs, 101n, 5000n, { range: 500n, budget: 1 });
+  assert.equal(next.skippedTo, 4500n);
+  assert.equal(next.logs.length, 0, "the cancel is in the skipped blocks");
+  const state = saveState("gap", {
+    cursor: "5000",
+    items: [
+      ...stored(next.logs),
+      { id: `gap:${next.skippedTo}`, kind: "gap", at: 4500 },
+    ],
+  });
+  assert.deepEqual(
+    bellItems(state.items).map((i) => i.kind),
+    ["gap"]
+  );
+  // An offer after the gap still shows
+  const later = {
+    ...offer("ProfileTransferOffered", ALICE, ME),
+    blockNumber: 4800n,
+  };
+  assert.deepEqual(
+    bellItems([...state.items, ...stored([later])]).map((i) => i.kind),
+    ["profileOffered", "gap"]
+  );
+
+  // Moving the key to v2 keeps the v1 read time, so unread rows stay unread,
+  // and the v1 key goes once v2 is saved. Other keys are left alone.
+  const v1 = storageKey(1, ALICE, ME).replace(":v2:", ":v1:");
+  const v2 = storageKey(1, ALICE, ME);
+  gapStore.set(
+    v1,
+    JSON.stringify({ cursor: "900", lastReadAt: 50, items: [] })
+  );
+  const moved = loadState(v2);
+  assert.equal(moved.lastReadAt, 50);
+  assert.equal(moved.cursor, null, "v2 re-reads the history");
+  const rows = [
+    { id: "0xa:0", kind: "devFee", at: 70 },
+    { id: "0xb:0", kind: "devFee", at: 60 },
+    { id: "0xc:0", kind: "devFee", at: 40 },
+  ];
+  const saved = saveState(v2, { cursor: "1000", items: rows });
+  assert.equal(unreadCount(bellItems(saved.items), saved.lastReadAt), 2);
+  assert.equal(gapStore.has(v1), false, "v1 key removed");
+  saveState("plain", { cursor: "1" });
+  assert.equal(gapStore.has("plain"), true, "a key without :v2: isn't removed");
+}
+
 console.log("notifications: all checks passed");

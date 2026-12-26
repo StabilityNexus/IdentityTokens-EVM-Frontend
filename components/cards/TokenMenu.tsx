@@ -103,7 +103,7 @@ export function TokenMenu({
                 onClick={() => setForm("transfer")}
               >
                 <Send size={16} />
-                <span>{isProfile ? "Offer Profile" : "Transfer Token"}</span>
+                <span>{isProfile ? "Transfer Profile" : "Transfer Token"}</span>
               </DropdownMenuItem>
               <DropdownMenuItem
                 className={`${ITEM} text-red-400 focus:text-red-400`}

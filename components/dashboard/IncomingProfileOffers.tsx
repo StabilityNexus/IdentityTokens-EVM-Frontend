@@ -44,8 +44,8 @@ export function IncomingOffersNotice({
         className={`${box} border-brand-green/30 bg-brand-green/10 text-gray-300`}
       >
         {offers.length === 1
-          ? "A profile has been offered to this wallet. Create your identity, then accept it on Home."
-          : `${offers.length} profiles have been offered to this wallet. Create your identity, then accept one on Home.`}
+          ? "A Profile Transfer is waiting for this wallet. Create your identity, then accept it on Home."
+          : `${offers.length} Profile Transfers are waiting for this wallet. Create your identity, then accept one on Home.`}
       </p>
     );
   }
@@ -55,7 +55,7 @@ export function IncomingOffersNotice({
         role="alert"
         className={`${box} border-card-border bg-card-bg text-gray-400`}
       >
-        Couldn&apos;t check for profile offers to this wallet.{" "}
+        Couldn&apos;t check for profile transfers to this wallet.{" "}
         <button type="button" onClick={() => refetch()} className={RETRY}>
           Retry
         </button>
@@ -68,7 +68,7 @@ export function IncomingOffersNotice({
         role="status"
         className={`${box} border-card-border bg-card-bg text-gray-400`}
       >
-        Checking whether a profile has been offered to this wallet…
+        Checking for profile transfers to this wallet…
       </p>
     );
   }
@@ -182,7 +182,7 @@ export function IncomingProfileOffers({
     const { label } = accepting;
     if (error instanceof OfferChangedError) {
       return error.cause === undefined
-        ? `The offer for ${label} changed or closed before it was sent; nothing was sent.`
+        ? `The transfer of ${label} changed or closed before you accepted; nothing was sent.`
         : `Accepting ${label} failed: ${getContractErrorMessage(error)}`;
     }
     return `Accepting ${label} failed: ${getContractErrorMessage(error)}`;
@@ -202,8 +202,8 @@ export function IncomingProfileOffers({
       {checking && (
         <p role="status" className="font-utsaha text-sm text-gray-400">
           {isLoading
-            ? "Checking for profile offers…"
-            : "Still checking earlier blocks for profile offers…"}
+            ? "Checking for profile transfers…"
+            : "Still checking earlier blocks for profile transfers…"}
         </p>
       )}
     </>
@@ -218,7 +218,7 @@ export function IncomingProfileOffers({
       <div className="flex w-full flex-col gap-1 rounded-2xl border border-card-border bg-card-bg px-4 py-3 sm:px-6">
         {notes}
         <div className="flex items-center justify-between gap-3 font-utsaha text-sm text-gray-400">
-          <span role="alert">Couldn&apos;t load profile offers.</span>
+          <span role="alert">Couldn&apos;t load profile transfers.</span>
           <button type="button" onClick={() => refetch()} className={RETRY}>
             Retry
           </button>
@@ -245,11 +245,11 @@ export function IncomingProfileOffers({
         id="incoming-offers"
         className="font-utsaha text-xl text-white md:text-2xl"
       >
-        Profile offers
+        Profile Transfers
       </h2>
       <p className="mt-1 font-utsaha text-sm text-gray-400">
         {hasProfile
-          ? "This wallet already has a profile, and a wallet can hold only one. To accept one of these, first move yours to another wallet (offer it from its card) or burn it, which can't be undone. The sender can still cancel the offer until you accept."
+          ? "This wallet already has a profile, and a wallet can hold only one. To accept one of these, first move yours to another wallet (transfer it from its card) or burn it, which can't be undone. The sender can still cancel the transfer until you accept."
           : "Accepting moves the profile, with its username, details, links and attestations, to this wallet."}
       </p>
       {(accepted || checking || listNote) && (
@@ -306,6 +306,10 @@ function OfferRow({
 
   const id = formatTokenId(offer.tokenId);
   const label = profile?.username ? `@${profile.username}` : "Profile";
+  // Until the accept, the profile is still the sender's own
+  const sender =
+    profile?.name.trim() ||
+    (profile?.username ? `@${profile.username}` : truncateAddress(offer.from));
 
   return (
     <li className="flex flex-col gap-3 rounded-[16px] border border-card-border p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
@@ -314,13 +318,13 @@ function OfferRow({
           {label} <span className="text-sm text-gray-500">{id}</span>
         </p>
         <p className="truncate text-sm text-gray-400">
-          Offered by{" "}
+          Profile Transfer by{" "}
           <Link
             href={`/wallet?u=${offer.from}`}
             title={offer.from}
             className="text-brand-blue-link hover:underline"
           >
-            {truncateAddress(offer.from)}
+            {sender}
           </Link>
         </p>
         {error && (

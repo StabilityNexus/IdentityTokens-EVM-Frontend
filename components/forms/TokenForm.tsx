@@ -161,7 +161,7 @@ export function TokenForm({
               className="font-utsaha text-sm text-gray-400 transition-colors hover:text-white"
               disabled={isSubmitting}
             >
-              {`${showTransfer ? "▼" : "▸"} ${isProfile ? "Offer Profile" : "Transfer Token"}`}
+              {`${showTransfer ? "▼" : "▸"} ${isProfile ? "Transfer Profile" : "Transfer Token"}`}
             </button>
 
             {showTransfer && (
@@ -191,16 +191,16 @@ export function TokenForm({
                       className="font-utsaha text-xs text-red-400"
                     >
                       {isProfile
-                        ? "You cannot offer your profile to yourself."
+                        ? "You cannot transfer your profile to yourself."
                         : "You cannot transfer a token to yourself."}
                     </p>
                   )}
                   {isProfile && (
                     <p className="font-utsaha text-xs text-gray-400">
                       The profile moves only when the recipient accepts the
-                      offer. Until then it stays yours: you can cancel the offer
-                      from your token list, a new offer replaces it, and burning
-                      the profile ends it.
+                      transfer. Until then it stays yours: you can cancel the
+                      transfer from your token list, a new transfer replaces it,
+                      and burning the profile ends it.
                     </p>
                   )}
                 </div>
@@ -211,10 +211,10 @@ export function TokenForm({
                 >
                   {action === "transferring" && isSubmitting
                     ? isProfile
-                      ? "Sending offer…"
+                      ? "Sending transfer…"
                       : "Transferring…"
                     : isProfile
-                      ? "Send offer"
+                      ? "Send transfer"
                       : "Transfer"}
                 </button>
               </form>
@@ -236,7 +236,7 @@ export function TokenForm({
               action === "burning"
                 ? "Token burned permanently!"
                 : isProfile
-                  ? "Offer sent, waiting for the recipient to accept."
+                  ? "Transfer sent, waiting for the recipient to accept."
                   : "Token transferred successfully!"
             }
           />

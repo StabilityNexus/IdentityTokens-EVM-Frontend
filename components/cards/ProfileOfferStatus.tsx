@@ -89,7 +89,9 @@ function OfferStatus({ tokenId }: { tokenId: bigint }) {
   if (isError && !hasOffer) {
     return (
       <div className="flex w-full items-center justify-between gap-3 rounded-lg border border-brand-blue/30 bg-brand-blue/10 px-3 py-2 font-utsaha text-sm text-gray-400 xl:col-span-12">
-        <span role="alert">Couldn&apos;t load this profile&apos;s offer.</span>
+        <span role="alert">
+          Couldn&apos;t load this profile&apos;s pending transfer.
+        </span>
         <button
           type="button"
           onClick={() => refetch()}
@@ -107,7 +109,7 @@ function OfferStatus({ tokenId }: { tokenId: bigint }) {
     <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-blue/30 bg-brand-blue/10 px-3 py-2 font-utsaha text-sm xl:col-span-12">
       {hasOffer ? (
         <span role="status" className="min-w-0 text-gray-300">
-          Offer sent to{" "}
+          Profile Transfer sent to{" "}
           <Link
             href={`/wallet?u=${pending}`}
             title={pending}
@@ -124,7 +126,7 @@ function OfferStatus({ tokenId }: { tokenId: bigint }) {
         >
           {cancelError
             ? getContractErrorMessage(cancelError)
-            : "Offer cancelled."}
+            : "Transfer cancelled."}
         </span>
       )}
 
@@ -140,7 +142,7 @@ function OfferStatus({ tokenId }: { tokenId: bigint }) {
           }}
           className="shrink-0 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-1.5 text-xs text-red-500 transition-colors hover:bg-red-500/20 disabled:opacity-50 sm:text-sm"
         >
-          {cancel.isLoading ? "Cancelling…" : "Cancel offer"}
+          {cancel.isLoading ? "Cancelling…" : "Cancel transfer"}
         </button>
       )}
 
@@ -152,9 +154,9 @@ function OfferStatus({ tokenId }: { tokenId: bigint }) {
 
       {confirming && hasOffer && (
         <ConfirmTxModal
-          title="Withdraw profile offer"
-          description={`Withdraw the offer to ${truncateAddress(pending)}. Your profile stays with you, and you can offer it again later.`}
-          confirmLabel="Withdraw offer"
+          title="Withdraw profile transfer"
+          description={`Withdraw the transfer to ${truncateAddress(pending)}. Your profile stays with you, and you can transfer it again later.`}
+          confirmLabel="Withdraw transfer"
           tone="red"
           onConfirm={(donate) => {
             setCancelledFor(pending);

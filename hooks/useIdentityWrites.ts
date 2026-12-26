@@ -374,8 +374,8 @@ export class OfferChangedError extends Error {
   constructor(cause?: unknown) {
     super(
       cause === undefined
-        ? "This offer changed since you confirmed it. Check it again before you continue."
-        : "Couldn't check the offer before sending. Try again.",
+        ? "This transfer changed since you confirmed it. Check it again before you continue."
+        : "Couldn't check the transfer before sending. Try again.",
       { cause }
     );
     this.name = "OfferChangedError";

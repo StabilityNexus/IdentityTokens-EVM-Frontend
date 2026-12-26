@@ -4,8 +4,10 @@ import {
   classify,
   fromAttestations,
   mergeItems,
+  movesProfile,
   saveState,
   scanLogs,
+  staleReads,
   touchesWallet,
   unreadCount,
 } from "../lib/notifications.ts";
@@ -16,6 +18,8 @@ const BOB = "0x00000000000000000000000000000000000000cc";
 const MINE = 20000000001n;
 const ATTESTED = 20000000002n;
 const OTHER = 20000000009n;
+// Profile ids carry type 2 (pf-…)
+const PROFILE = 30000000001n;
 
 const ctx = {
   wallet: ME,
@@ -36,6 +40,8 @@ const log = (eventName, args) => ({
 const kind = (l, c = ctx) => classify(l, c)?.kind ?? null;
 const transfer = (tokenId, from, to) =>
   log("TokenTransferred", { tokenId, from, to });
+const offer = (eventName, from, to) =>
+  log(eventName, { tokenId: PROFILE, from, to });
 
 // Each kind; the wallet's own actions never notify.
 assert.equal(kind(transfer(OTHER, ALICE, ME)), "received");
@@ -67,6 +73,89 @@ assert.equal(
 );
 assert.equal(kind(log("DevFeeSet", { devFee: 50n })), "devFee");
 
+// A profile minted or burned refreshes profile reads too (hasProfile).
+assert.equal(
+  movesProfile(log("TokenBurned", { tokenId: PROFILE, rootId: 1n })),
+  true
+);
+assert.equal(
+  movesProfile(
+    log("TokenCreated", {
+      tokenId: PROFILE,
+      rootId: ctx.rootId,
+      tokenName: "Profile",
+      tokenType: "PROFILE",
+    })
+  ),
+  true
+);
+assert.equal(
+  movesProfile(log("TokenBurned", { tokenId: OTHER, rootId: 1n })),
+  false
+);
+// A token minted under the wallet's identity elsewhere touches it; one
+// minted under another identity doesn't.
+assert.equal(
+  touchesWallet(
+    log("TokenCreated", { tokenId: PROFILE, rootId: ctx.rootId }),
+    ctx
+  ),
+  true
+);
+assert.equal(
+  touchesWallet(log("TokenCreated", { tokenId: PROFILE, rootId: 5n }), ctx),
+  false
+);
+// The wallet's own outgoing move touches it even after its holdings stop
+// listing the token.
+assert.equal(
+  touchesWallet(transfer(PROFILE, ME, ALICE), {
+    ...ctx,
+    myTokens: new Set(),
+  }),
+  true
+);
+
+// So does a burn of a token minted under its identity.
+assert.equal(
+  touchesWallet(log("TokenBurned", { tokenId: PROFILE, rootId: ctx.rootId }), {
+    ...ctx,
+    myTokens: new Set(),
+  }),
+  true
+);
+assert.equal(
+  touchesWallet(log("TokenBurned", { tokenId: PROFILE, rootId: 5n }), {
+    ...ctx,
+    myTokens: new Set(),
+  }),
+  false
+);
+
+// Profile offers and moves refresh profile reads; other tokens' moves and
+// flags don't.
+assert.equal(movesProfile(transfer(PROFILE, ALICE, BOB)), true);
+// A burn seen only as the ERC-721 Transfer to the zero address
+const ZERO = "0x0000000000000000000000000000000000000000";
+assert.equal(
+  movesProfile(log("Transfer", { tokenId: PROFILE, from: ME, to: ZERO })),
+  true
+);
+assert.equal(
+  movesProfile(log("Transfer", { tokenId: OTHER, from: ME, to: ZERO })),
+  false
+);
+assert.equal(
+  movesProfile(log("Transfer", { tokenId: PROFILE, from: ME, to: ALICE })),
+  false
+);
+assert.equal(movesProfile(offer("ProfileTransferCancelled", ALICE, ME)), true);
+assert.equal(movesProfile(transfer(OTHER, ALICE, ME)), false);
+assert.equal(
+  movesProfile(log("TokenFlagged", { tokenId: PROFILE, flagger: ALICE })),
+  false
+);
+
 // Disconnected: only the global notices.
 assert.equal(
   kind(log("DevFeeReceiverSet", { receiver: BOB }), disconnected),
@@ -89,6 +178,14 @@ assert.equal(
   true
 );
 assert.equal(touchesWallet(transfer(OTHER, ALICE, BOB), ctx), false);
+// An offer to the wallet changes its offers list.
+assert.equal(
+  touchesWallet(
+    log("ProfileTransferOffered", { tokenId: PROFILE, from: ALICE, to: ME }),
+    ctx
+  ),
+  true
+);
 assert.equal(touchesWallet(log("DevFeeSet", { devFee: 1n }), ctx), false);
 assert.equal(touchesWallet(transfer(OTHER, ALICE, ME), disconnected), false);
 
@@ -212,5 +309,36 @@ assert.deepEqual(
   merged.items.map((i) => i.id),
   ["y", "x"]
 );
+
+// Which reads a scan makes stale: the wallet's reads loaded just before the
+// first scan, so only profile reads are refreshed then; later scans refresh
+// both. A profile moving or offered between two other wallets refreshes none.
+{
+  const offered = offer("ProfileTransferOffered", ALICE, ME);
+  assert.deepEqual(staleReads([offered], ctx, true), {
+    wallet: false,
+    profile: true,
+  });
+  assert.deepEqual(staleReads([offered], ctx, false), {
+    wallet: true,
+    profile: true,
+  });
+  assert.deepEqual(staleReads([transfer(OTHER, ALICE, ME)], ctx, false), {
+    wallet: true,
+    profile: false,
+  });
+  assert.deepEqual(staleReads([transfer(OTHER, ALICE, BOB)], ctx, false), {
+    wallet: false,
+    profile: false,
+  });
+  assert.deepEqual(staleReads([transfer(PROFILE, ALICE, BOB)], ctx, false), {
+    wallet: false,
+    profile: false,
+  });
+  assert.deepEqual(
+    staleReads([offer("ProfileTransferOffered", ALICE, BOB)], ctx, false),
+    { wallet: false, profile: false }
+  );
+}
 
 console.log("notifications: all checks passed");

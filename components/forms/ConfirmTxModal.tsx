@@ -8,8 +8,8 @@ interface ConfirmTxModalProps {
   title: string;
   description: string;
   confirmLabel: string;
-  /** Red for revoke, yellow for flag, matching their inline buttons */
-  tone: "red" | "yellow";
+  /** Red for revoke and cancel, yellow for flag, green for accept, matching their inline buttons */
+  tone: "red" | "yellow" | "green";
   /** Sends the transaction; its progress shows where the action was started */
   onConfirm: (donate: boolean) => void;
   onClose: () => void;
@@ -49,7 +49,11 @@ export function ConfirmTxModal({
               onClose();
             }}
             className={`flex-1 rounded-lg py-2.5 font-utsaha text-black transition-all hover:opacity-90 active:scale-[0.98] ${
-              tone === "yellow" ? "bg-yellow-400" : ""
+              tone === "yellow"
+                ? "bg-yellow-400"
+                : tone === "green"
+                  ? "bg-brand-green"
+                  : ""
             }`}
             style={
               tone === "red"

@@ -2,9 +2,11 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { useChainId } from "wagmi";
 import { useConnectModal } from "@/hooks/useConnectModal";
 import Metrics from "@/components/dashboard/Metrics";
 import { TokenList } from "@/components/dashboard/TokenList";
+import { IncomingProfileOffers } from "@/components/dashboard/IncomingProfileOffers";
 import { AttestersModal } from "@/components/attestations/AttestersModal";
 import { useIdentityGate } from "@/hooks/useIdentityGate";
 import { useWalletTokenList } from "@/hooks/useWalletTokenList";
@@ -12,7 +14,8 @@ import { getContractErrorMessage } from "@/lib/errors";
 import { parseTokenId } from "@/lib/tokenId";
 
 export default function Home() {
-  const { isConnected, walletTokenIds, isLoading, error } = useIdentityGate();
+  const { isConnected, address, hasProfile, walletTokenIds, isLoading, error } =
+    useIdentityGate();
 
   const [attestersFor, setAttestersFor] = useState<{
     tokenId: bigint;
@@ -26,6 +29,19 @@ export default function Home() {
   } = useWalletTokenList(walletTokenIds);
 
   const { openConnectModal } = useConnectModal();
+  const chainId = useChainId();
+  // The chain and wallet whose reads have loaded once. Later loads, such as a
+  // profile read after an accept, keep the page (and the offers panel's
+  // state) up instead of going back to the spinner.
+  const loadKey = `${chainId}:${address}`;
+  const [loadedFor, setLoadedFor] = useState<string>();
+  // Any switch (chain, account, disconnect) starts over: the reads loaded for
+  // an earlier key may be gone by the time it returns.
+  if (!isLoading && !error && address && loadedFor !== loadKey) {
+    setLoadedFor(loadKey);
+  } else if (loadedFor !== undefined && loadedFor !== loadKey) {
+    setLoadedFor(undefined);
+  }
 
   if (!isConnected) {
     return (
@@ -77,7 +93,7 @@ export default function Home() {
     );
   }
 
-  if (isLoading) {
+  if (isLoading && loadedFor !== loadKey) {
     return (
       <main className="flex h-full items-center justify-center">
         <div className="text-center">
@@ -90,6 +106,13 @@ export default function Home() {
 
   return (
     <main className="flex flex-col gap-6 px-4 pt-9 pb-12 sm:px-6 md:pr-14 md:pl-10">
+      {/* Keyed by chain too: its accepted-offer markers are per chain */}
+      <IncomingProfileOffers
+        key={`${chainId}:${address}`}
+        address={address}
+        hasProfile={hasProfile}
+      />
+
       <Metrics
         totalAttestations={totalAttestations}
         activeTokens={tokenListData.length}

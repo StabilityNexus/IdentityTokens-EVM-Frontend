@@ -1,7 +1,7 @@
 import { truncateAddress } from "./helpers";
-import { formatTokenId } from "./tokenId";
+import { formatTokenId, tokenTypeOf } from "./tokenId";
 import { readKey, writeKey } from "./storage";
-import type { TokenAttester } from "./types";
+import { TOKEN_TYPE, type TokenAttester } from "./types";
 
 export type NotificationKind =
   | "attested"
@@ -110,8 +110,39 @@ export function classify(
 }
 
 /**
+ * Whether a log offers or withdraws a profile, or mints, moves or burns one,
+ * so profile reads and offers are stale.
+ */
+export function movesProfile(log: ContractLog): boolean {
+  switch (log.eventName) {
+    case "ProfileTransferOffered":
+    case "ProfileTransferCancelled":
+      return true;
+    // A profile minted, moved or burned changes hasProfile and the profile id
+    case "TokenCreated":
+    case "TokenTransferred":
+    case "TokenBurned":
+      return (
+        log.args.tokenId !== undefined &&
+        tokenTypeOf(BigInt(String(log.args.tokenId))) === TOKEN_TYPE.PROFILE
+      );
+    // A burn's ERC-721 Transfer to the zero address, which is all a wallet
+    // that received the profile sees of its own burn once holdings reload
+    case "Transfer":
+      return (
+        log.args.tokenId !== undefined &&
+        lower(log.args.to) === "0x0000000000000000000000000000000000000000" &&
+        tokenTypeOf(BigInt(String(log.args.tokenId))) === TOKEN_TYPE.PROFILE
+      );
+  }
+  return false;
+}
+
+/**
  * Whether a log changes what the wallet holds, attests or has been attested
- * on, so the reads behind `WalletContext` and the attestation list are stale.
+ * on, offers it a profile or withdraws one (`to` is the wallet), or mints a
+ * token under its identity (`rootId`, e.g. from another tab), so the reads
+ * behind `WalletContext` and the attestation list are stale.
  */
 export function touchesWallet(
   log: ContractLog,
@@ -124,8 +155,35 @@ export function touchesWallet(
     myTokens.has(tokenId) ||
     attestedTokens.has(tokenId) ||
     lower(args.to) === wallet ||
-    (rootId !== undefined && args.attesterRootId === rootId)
+    // Its own outgoing moves too, even once current holdings no longer list
+    // the token (they can load after the move).
+    lower(args.from) === wallet ||
+    (rootId !== undefined &&
+      (args.attesterRootId === rootId ||
+        // A token minted under its identity, or (for a burn) one it minted;
+        // its holdings can reload before the bell sees the event.
+        ((log.eventName === "TokenCreated" ||
+          log.eventName === "TokenBurned") &&
+          args.rootId === rootId)))
   );
+}
+
+/**
+ * Which reads a scan's logs make stale. The wallet's reads loaded just before
+ * the first scan, so they are current then. Profile reads (hasProfile,
+ * pendingProfileTransfer, the offers) load separately and can predate an
+ * event the first scan finds, so they are stale on any scan.
+ */
+export function staleReads(
+  logs: readonly ContractLog[],
+  context: WalletContext,
+  isFirstScan: boolean
+): { wallet: boolean; profile: boolean } {
+  const touching = logs.filter((log) => touchesWallet(log, context));
+  return {
+    wallet: !isFirstScan && touching.length > 0,
+    profile: touching.some(movesProfile),
+  };
 }
 
 /**

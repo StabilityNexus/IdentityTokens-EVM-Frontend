@@ -19,7 +19,8 @@ import {
 import { TokenForm } from "../forms/TokenForm";
 import { ShareModal } from "../share/ShareModal";
 import { buildTokenShare } from "@/lib/share";
-import { formatTokenId } from "@/lib/tokenId";
+import { formatTokenId, tokenTypeOf } from "@/lib/tokenId";
+import { TOKEN_TYPE } from "@/lib/types";
 import { formatCredentialType } from "@/lib/credentialType";
 
 const ITEM =
@@ -51,6 +52,8 @@ export function TokenMenu({
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [form, setForm] = useState<"transfer" | "burn" | null>(null);
   const id = formatTokenId(tokenId);
+  // A profile is only offered: it moves once the recipient accepts
+  const isProfile = tokenTypeOf(tokenId) === TOKEN_TYPE.PROFILE;
 
   return (
     <>
@@ -100,7 +103,7 @@ export function TokenMenu({
                 onClick={() => setForm("transfer")}
               >
                 <Send size={16} />
-                <span>Transfer Token</span>
+                <span>{isProfile ? "Transfer Profile" : "Transfer Token"}</span>
               </DropdownMenuItem>
               <DropdownMenuItem
                 className={`${ITEM} text-red-400 focus:text-red-400`}

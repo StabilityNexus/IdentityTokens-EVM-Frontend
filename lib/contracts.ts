@@ -1,10 +1,10 @@
 import { foundry, sepolia } from "wagmi/chains";
 
 export const IDENTITY_SYSTEM_ADDRESS =
-  "0x15253A56CD3EbC2893914C2139094dc92a42c016" as const;
+  "0x8C1940e044B4e2f63E36B1c1312DdeE3Af9e5b8b" as const;
 
 export const PROFILE_SYSTEM_ADDRESS =
-  "0x17dc6AA09432d61ca630b523DAF01fB2b98Bd58D" as const;
+  "0xD09656B0E65dcf9Eb58d802c3A731Ae5008AE63F" as const;
 
 /**
  * Block IdentitySystem was deployed in, per chain; update it together with the
@@ -12,7 +12,7 @@ export const PROFILE_SYSTEM_ADDRESS =
  */
 export const DEPLOY_BLOCKS: Partial<Record<number, bigint>> = {
   [foundry.id]: 0n,
-  [sepolia.id]: 11_934_008n,
+  [sepolia.id]: 12_384_330n,
 };
 
 export * from "./types.responses";
@@ -56,10 +56,36 @@ export const IDENTITY_SYSTEM_ABI = [
   },
   {
     type: "function",
+    name: "MIN_ROOT_AGE",
+    inputs: [],
+    outputs: [
+      {
+        name: "",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
     name: "acceptDev",
     inputs: [],
     outputs: [],
     stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "acceptProfileTransfer",
+    inputs: [
+      {
+        name: "tokenId",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    outputs: [],
+    stateMutability: "payable",
   },
   {
     type: "function",
@@ -132,6 +158,19 @@ export const IDENTITY_SYSTEM_ABI = [
   {
     type: "function",
     name: "burnToken",
+    inputs: [
+      {
+        name: "tokenId",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    outputs: [],
+    stateMutability: "payable",
+  },
+  {
+    type: "function",
+    name: "cancelProfileTransfer",
     inputs: [
       {
         name: "tokenId",
@@ -857,6 +896,25 @@ export const IDENTITY_SYSTEM_ABI = [
   },
   {
     type: "function",
+    name: "pendingProfileTransfer",
+    inputs: [
+      {
+        name: "",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    outputs: [
+      {
+        name: "",
+        type: "address",
+        internalType: "address",
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
     name: "profileSystem",
     inputs: [],
     outputs: [
@@ -1508,6 +1566,56 @@ export const IDENTITY_SYSTEM_ABI = [
   },
   {
     type: "event",
+    name: "ProfileTransferCancelled",
+    inputs: [
+      {
+        name: "tokenId",
+        type: "uint256",
+        indexed: true,
+        internalType: "uint256",
+      },
+      {
+        name: "from",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+      {
+        name: "to",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "ProfileTransferOffered",
+    inputs: [
+      {
+        name: "tokenId",
+        type: "uint256",
+        indexed: true,
+        internalType: "uint256",
+      },
+      {
+        name: "from",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+      {
+        name: "to",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
     name: "RootIdentityCreated",
     inputs: [
       {
@@ -1850,6 +1958,11 @@ export const IDENTITY_SYSTEM_ABI = [
   },
   {
     type: "error",
+    name: "NoPendingProfileTransfer",
+    inputs: [],
+  },
+  {
+    type: "error",
     name: "NoRootIdentity",
     inputs: [],
   },
@@ -1871,6 +1984,11 @@ export const IDENTITY_SYSTEM_ABI = [
   {
     type: "error",
     name: "NotPendingDev",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "NotPendingProfileRecipient",
     inputs: [],
   },
   {
@@ -1906,6 +2024,11 @@ export const IDENTITY_SYSTEM_ABI = [
   {
     type: "error",
     name: "RootNonTransferable",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "RootTooNew",
     inputs: [],
   },
   {

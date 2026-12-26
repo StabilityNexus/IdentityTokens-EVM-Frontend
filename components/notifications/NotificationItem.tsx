@@ -9,7 +9,10 @@ import {
   FiClock,
   FiDownload,
   FiFlag,
+  FiGift,
   FiHeart,
+  FiSlash,
+  FiUserCheck,
   FiXCircle,
 } from "react-icons/fi";
 import type { IconType } from "react-icons";
@@ -24,6 +27,10 @@ const ICONS: Record<NotificationKind, IconType> = {
   attested: FiCheckCircle,
   revoked: FiXCircle,
   received: FiDownload,
+  accepted: FiDownload,
+  profileOffered: FiGift,
+  profileOfferWithdrawn: FiSlash,
+  offerAccepted: FiUserCheck,
   flagged: FiFlag,
   autoFlagged: FiAlertTriangle,
   attestedMoved: FiArrowRight,
@@ -39,7 +46,10 @@ interface NotificationItemProps {
   onNavigate: () => void;
 }
 
-/** One notification: icon, text and age; links to the wallet that acted. */
+/**
+ * One notification: icon, text and age; links to the wallet that acted, or to
+ * Home for a profile offer, where it is accepted.
+ */
 export function NotificationItem({
   item,
   isNew,
@@ -70,7 +80,9 @@ export function NotificationItem({
     <li className="border-b border-white/5 last:border-b-0">
       {item.actor ? (
         <Link
-          href={`/wallet?u=${item.actor}`}
+          href={
+            item.kind === "profileOffered" ? "/home" : `/wallet?u=${item.actor}`
+          }
           onClick={onNavigate}
           className={`${className} transition-colors hover:bg-white/5`}
         >

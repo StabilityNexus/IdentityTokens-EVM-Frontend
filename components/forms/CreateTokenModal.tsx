@@ -184,11 +184,11 @@ export function CreateTokenModal({
 
   return (
     <div
-      className="animate-in fade-in fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm duration-200"
+      className="animate-in fade-in fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm duration-200 sm:items-center"
       onClick={dismiss}
     >
       <div
-        className="animate-in zoom-in-95 relative w-full max-w-xl rounded-2xl p-6 shadow-2xl duration-200 md:max-w-2xl md:p-8"
+        className="animate-in zoom-in-95 relative my-auto w-full max-w-xl rounded-2xl p-6 shadow-2xl duration-200 md:max-w-2xl md:p-8"
         style={{
           backgroundColor: "var(--color-app-bg)",
           border: "1px solid rgba(255,255,255,0.06)",

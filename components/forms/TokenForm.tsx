@@ -119,11 +119,11 @@ export function TokenForm({
 
   return (
     <div
-      className="animate-in fade-in fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm duration-200"
+      className="animate-in fade-in fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm duration-200 sm:items-center"
       onClick={dismiss}
     >
       <div
-        className="animate-in zoom-in-95 relative w-full max-w-xl overflow-hidden rounded-2xl shadow-2xl duration-200 md:max-w-2xl"
+        className="animate-in zoom-in-95 relative my-auto w-full max-w-xl overflow-hidden rounded-2xl shadow-2xl duration-200 md:max-w-2xl"
         style={{
           backgroundColor: "var(--color-app-bg)",
           border: "1px solid rgba(255,255,255,0.06)",

@@ -21,12 +21,12 @@ assert.equal(
       cause: { name: "RpcRequestError", data: "0x71ed6338" },
     },
   }),
-  "This profile offer is no longer open. It was accepted or cancelled, or the profile was burned."
+  "This profile transfer is no longer open. It was accepted or cancelled, or the profile was burned."
 );
 // An error name in the text still maps as before.
 assert.equal(
   getContractErrorMessage(new Error("reverted: NoPendingProfileTransfer()")),
-  "This profile offer is no longer open. It was accepted or cancelled, or the profile was burned."
+  "This profile transfer is no longer open. It was accepted or cancelled, or the profile was burned."
 );
 // A selector that isn't one of ours falls through to the error's own text.
 assert.match(

@@ -8,6 +8,7 @@ import { useTokenOwner } from "@/hooks/useIdentityReads";
 import { AttestModalProps, TxStatus } from "@/lib/types";
 import { formatTokenId } from "@/lib/tokenId";
 import { NO_EXPIRY_DURATION } from "@/lib/helpers";
+import { TokenClaim } from "@/components/attestations/TokenClaim";
 import { TransactionStatus } from "@/components/ui/TransactionStatus";
 import { DonationCheckbox } from "@/components/ui/DonationCheckbox";
 import { Modal } from "@/components/ui/Modal";
@@ -119,6 +120,8 @@ export function AttestModal({
       }
     >
       <form className="flex flex-col gap-5" onSubmit={handleSubmit}>
+        <TokenClaim tokenId={tokenId} />
+
         {/* Duration presets */}
         <div
           className="flex flex-col gap-2"

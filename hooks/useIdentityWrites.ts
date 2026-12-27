@@ -1,23 +1,30 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   useAccount,
   usePublicClient,
   useWriteContract,
   useWaitForTransactionReceipt,
 } from "wagmi";
-import { toHex, type ContractFunctionParameters, type Hash } from "viem";
 import {
-  IDENTITY_SYSTEM_ADDRESS,
+  toHex,
+  type Address,
+  type ContractFunctionParameters,
+  type Hash,
+} from "viem";
+import {
   IDENTITY_SYSTEM_ABI,
-  PROFILE_SYSTEM_ADDRESS,
   PROFILE_SYSTEM_ABI,
   type ProfileMetadata,
 } from "@/lib/contracts";
 import { donationAmount } from "@/lib/devFee";
 import type { FieldUpdate, LinkUpdate } from "@/lib/profileData";
 import { useDevFee } from "@/hooks/useIdentityReads";
+import {
+  useIdentitySystemAddress,
+  useProfileSystemAddress,
+} from "@/hooks/useSystemAddresses";
 import {
   latestAttempt,
   offerStillMatches,
@@ -59,18 +66,71 @@ function useDonation(chainId?: number) {
   return { donationFor, isPreparing };
 }
 
-// IdentitySystem Writes
-
-/** Create a root identity (auto-called before first action if needed) */
-export function useCreateRootIdentity({ chainId }: { chainId?: number } = {}) {
+/**
+ * A chain without a deployment cannot send a transaction. Throw-free by
+ * design: `write` is async and callers don't await or catch it, so reporting
+ * the missing deployment through `error` is what surfaces it in the modal.
+ */
+function useGuardedWrite<T extends Address | undefined>(
+  address: T,
+  name: string
+) {
   const {
     writeContract,
     data: txHash,
     isPending,
     error,
     reset,
+    variables,
   } = useWriteContract();
-  const { donationFor, isPreparing } = useDonation(chainId);
+  const [deploymentError, setDeploymentError] = useState<Error | null>(null);
+
+  // A type guard so callers get both the error state and a narrowed address.
+  const ensureDeployed = (addr: T): addr is NonNullable<T> => {
+    if (addr) {
+      setDeploymentError(null);
+      return true;
+    }
+    setDeploymentError(new Error(`${name} is not deployed on this chain`));
+    return false;
+  };
+
+  const resetWrite = useCallback(() => {
+    setDeploymentError(null);
+    reset();
+  }, [reset]);
+
+  return {
+    writeContract,
+    txHash,
+    isPending,
+    error: deploymentError ?? error,
+    reset: resetWrite,
+    ensureDeployed,
+    variables,
+    // Keep receipt tracking pinned to the chain the write was submitted on,
+    // even if the wallet switches chains afterwards.
+    submittedChainId: variables?.chainId as number | undefined,
+  };
+}
+
+// IdentitySystem Writes
+
+/** Create a root identity (auto-called before first action if needed) */
+export function useCreateRootIdentity({ chainId }: { chainId?: number } = {}) {
+  const { chainId: accountChainId } = useAccount();
+  const writeChainId = chainId ?? accountChainId;
+  const identity = useIdentitySystemAddress(writeChainId);
+  const {
+    writeContract,
+    txHash,
+    isPending,
+    error,
+    reset,
+    ensureDeployed,
+    submittedChainId,
+  } = useGuardedWrite(identity, "IdentitySystem");
+  const { donationFor, isPreparing } = useDonation(writeChainId);
 
   // A reverted transaction fails here, not at send time, so this error has to
   // be surfaced too or the modal confirms forever.
@@ -78,16 +138,24 @@ export function useCreateRootIdentity({ chainId }: { chainId?: number } = {}) {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash, chainId });
+  } = useWaitForTransactionReceipt({
+    hash: txHash,
+    chainId: submittedChainId ?? writeChainId,
+  });
 
   const write = async (displayName: string, donate: boolean) => {
+    if (!ensureDeployed(identity)) return;
     const call = {
-      address: IDENTITY_SYSTEM_ADDRESS,
+      address: identity,
       abi: IDENTITY_SYSTEM_ABI,
       functionName: "createRootIdentity",
       args: [displayName],
     } as const;
-    writeContract({ ...call, chainId, value: await donationFor(call, donate) });
+    writeContract({
+      ...call,
+      chainId: writeChainId,
+      value: await donationFor(call, donate),
+    });
   };
 
   return {
@@ -104,20 +172,27 @@ export function useCreateRootIdentity({ chainId }: { chainId?: number } = {}) {
 
 /** Create a new identity token */
 export function useCreateToken() {
+  const { chainId } = useAccount();
+  const identity = useIdentitySystemAddress();
   const {
     writeContract,
-    data: txHash,
+    txHash,
     isPending,
     error,
     reset,
-  } = useWriteContract();
-  const { donationFor, isPreparing } = useDonation();
+    ensureDeployed,
+    submittedChainId,
+  } = useGuardedWrite(identity, "IdentitySystem");
+  const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useWaitForTransactionReceipt({
+    hash: txHash,
+    chainId: submittedChainId ?? chainId,
+  });
 
   const write = async (
     params: {
@@ -129,8 +204,9 @@ export function useCreateToken() {
     },
     donate: boolean
   ) => {
+    if (!ensureDeployed(identity)) return;
     const call = {
-      address: IDENTITY_SYSTEM_ADDRESS,
+      address: identity,
       abi: IDENTITY_SYSTEM_ABI,
       functionName: "createToken",
       args: [
@@ -141,7 +217,7 @@ export function useCreateToken() {
         params.validUntil,
       ],
     } as const;
-    writeContract({ ...call, value: await donationFor(call, donate) });
+    writeContract({ ...call, chainId, value: await donationFor(call, donate) });
   };
 
   return {
@@ -158,33 +234,41 @@ export function useCreateToken() {
 
 /** Attest a token with a user-selected duration (in seconds) */
 export function useAttestToken() {
+  const { chainId } = useAccount();
+  const identity = useIdentitySystemAddress();
   const {
     writeContract,
-    data: txHash,
+    txHash,
     isPending,
     error,
     reset,
-  } = useWriteContract();
-  const { donationFor, isPreparing } = useDonation();
+    ensureDeployed,
+    submittedChainId,
+  } = useGuardedWrite(identity, "IdentitySystem");
+  const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useWaitForTransactionReceipt({
+    hash: txHash,
+    chainId: submittedChainId ?? chainId,
+  });
 
   const write = async (
     tokenId: bigint,
     durationSeconds: bigint,
     donate: boolean
   ) => {
+    if (!ensureDeployed(identity)) return;
     const call = {
-      address: IDENTITY_SYSTEM_ADDRESS,
+      address: identity,
       abi: IDENTITY_SYSTEM_ABI,
       functionName: "attestToken",
       args: [tokenId, durationSeconds],
     } as const;
-    writeContract({ ...call, value: await donationFor(call, donate) });
+    writeContract({ ...call, chainId, value: await donationFor(call, donate) });
   };
 
   return {
@@ -201,29 +285,37 @@ export function useAttestToken() {
 
 /** Revoke your active attestation on a token */
 export function useRevokeAttestation() {
+  const { chainId } = useAccount();
+  const identity = useIdentitySystemAddress();
   const {
     writeContract,
-    data: txHash,
+    txHash,
     isPending,
     error,
     reset,
-  } = useWriteContract();
-  const { donationFor, isPreparing } = useDonation();
+    ensureDeployed,
+    submittedChainId,
+  } = useGuardedWrite(identity, "IdentitySystem");
+  const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useWaitForTransactionReceipt({
+    hash: txHash,
+    chainId: submittedChainId ?? chainId,
+  });
 
   const write = async (tokenId: bigint, donate: boolean) => {
+    if (!ensureDeployed(identity)) return;
     const call = {
-      address: IDENTITY_SYSTEM_ADDRESS,
+      address: identity,
       abi: IDENTITY_SYSTEM_ABI,
       functionName: "revokeAttestation",
       args: [tokenId],
     } as const;
-    writeContract({ ...call, value: await donationFor(call, donate) });
+    writeContract({ ...call, chainId, value: await donationFor(call, donate) });
   };
 
   return {
@@ -240,29 +332,37 @@ export function useRevokeAttestation() {
 
 /** Flag a token */
 export function useFlagToken() {
+  const { chainId } = useAccount();
+  const identity = useIdentitySystemAddress();
   const {
     writeContract,
-    data: txHash,
+    txHash,
     isPending,
     error,
     reset,
-  } = useWriteContract();
-  const { donationFor, isPreparing } = useDonation();
+    ensureDeployed,
+    submittedChainId,
+  } = useGuardedWrite(identity, "IdentitySystem");
+  const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useWaitForTransactionReceipt({
+    hash: txHash,
+    chainId: submittedChainId ?? chainId,
+  });
 
   const write = async (tokenId: bigint, donate: boolean) => {
+    if (!ensureDeployed(identity)) return;
     const call = {
-      address: IDENTITY_SYSTEM_ADDRESS,
+      address: identity,
       abi: IDENTITY_SYSTEM_ABI,
       functionName: "flagToken",
       args: [tokenId],
     } as const;
-    writeContract({ ...call, value: await donationFor(call, donate) });
+    writeContract({ ...call, chainId, value: await donationFor(call, donate) });
   };
 
   return {
@@ -279,29 +379,37 @@ export function useFlagToken() {
 
 /** Burn (permanently destroy) a token */
 export function useBurnToken() {
+  const { chainId } = useAccount();
+  const identity = useIdentitySystemAddress();
   const {
     writeContract,
-    data: txHash,
+    txHash,
     isPending,
     error,
     reset,
-  } = useWriteContract();
-  const { donationFor, isPreparing } = useDonation();
+    ensureDeployed,
+    submittedChainId,
+  } = useGuardedWrite(identity, "IdentitySystem");
+  const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useWaitForTransactionReceipt({
+    hash: txHash,
+    chainId: submittedChainId ?? chainId,
+  });
 
   const write = async (tokenId: bigint, donate: boolean) => {
+    if (!ensureDeployed(identity)) return;
     const call = {
-      address: IDENTITY_SYSTEM_ADDRESS,
+      address: identity,
       abi: IDENTITY_SYSTEM_ABI,
       functionName: "burnToken",
       args: [tokenId],
     } as const;
-    writeContract({ ...call, value: await donationFor(call, donate) });
+    writeContract({ ...call, chainId, value: await donationFor(call, donate) });
   };
 
   return {
@@ -318,33 +426,41 @@ export function useBurnToken() {
 
 /** Transfer a token to another wallet; a profile token is only offered until the recipient accepts it */
 export function useTransferToken() {
+  const { chainId } = useAccount();
+  const identity = useIdentitySystemAddress();
   const {
     writeContract,
-    data: txHash,
+    txHash,
     isPending,
     error,
     reset,
-  } = useWriteContract();
-  const { donationFor, isPreparing } = useDonation();
+    ensureDeployed,
+    submittedChainId,
+  } = useGuardedWrite(identity, "IdentitySystem");
+  const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useWaitForTransactionReceipt({
+    hash: txHash,
+    chainId: submittedChainId ?? chainId,
+  });
 
   const write = async (
     tokenId: bigint,
     sendingTo: `0x${string}`,
     donate: boolean
   ) => {
+    if (!ensureDeployed(identity)) return;
     const call = {
-      address: IDENTITY_SYSTEM_ADDRESS,
+      address: identity,
       abi: IDENTITY_SYSTEM_ABI,
       functionName: "transferToken",
       args: [tokenId, sendingTo],
     } as const;
-    writeContract({ ...call, value: await donationFor(call, donate) });
+    writeContract({ ...call, chainId, value: await donationFor(call, donate) });
   };
 
   return {
@@ -385,9 +501,12 @@ export class OfferChangedError extends Error {
 function useProfileOfferWrite(
   functionName: "acceptProfileTransfer" | "cancelProfileTransfer"
 ) {
-  const { writeContract, isPending, error, reset } = useWriteContract();
-  const { donationFor, isPreparing } = useDonation();
-  const publicClient = usePublicClient();
+  const { chainId: accountChainId } = useAccount();
+  const identity = useIdentitySystemAddress();
+  const { writeContract, isPending, error, reset, ensureDeployed } =
+    useGuardedWrite(identity, "IdentitySystem");
+  const { donationFor, isPreparing } = useDonation(accountChainId);
+  const publicClient = usePublicClient({ chainId: accountChainId });
   // The send is bound to the account that started it: a wallet switched to
   // another account meanwhile refuses it instead of prompting that account.
   const { address: account } = useAccount();
@@ -429,6 +548,7 @@ function useProfileOfferWrite(
     const from = account;
     setChanged(null);
     setSent(undefined);
+    if (!ensureDeployed(identity)) return;
     if (!publicClient) {
       setChanged(new OfferChangedError(new Error("No RPC client")));
       return;
@@ -437,7 +557,7 @@ function useProfileOfferWrite(
     // networks meanwhile, wagmi refuses it instead of sending it there.
     const chainId = publicClient.chain.id;
     const call = {
-      address: IDENTITY_SYSTEM_ADDRESS,
+      address: identity,
       abi: IDENTITY_SYSTEM_ABI,
       functionName,
       args: [tokenId],
@@ -452,7 +572,7 @@ function useProfileOfferWrite(
         (name: "pendingProfileTransfer" | "ownerOf") =>
         (id: bigint, blockNumber: bigint) =>
           publicClient.readContract({
-            address: IDENTITY_SYSTEM_ADDRESS,
+            address: identity,
             abi: IDENTITY_SYSTEM_ABI,
             functionName: name,
             args: [id],
@@ -515,33 +635,41 @@ function useProfileOfferWrite(
 
 /** Create a profile (calls ProfileSystem which internally mints via IdentitySystem) */
 export function useCreateProfile() {
+  const { chainId } = useAccount();
+  const profile = useProfileSystemAddress();
   const {
     writeContract,
-    data: txHash,
+    txHash,
     isPending,
     error,
     reset,
-  } = useWriteContract();
-  const { donationFor, isPreparing } = useDonation();
+    ensureDeployed,
+    submittedChainId,
+  } = useGuardedWrite(profile, "ProfileSystem");
+  const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useWaitForTransactionReceipt({
+    hash: txHash,
+    chainId: submittedChainId ?? chainId,
+  });
 
   const write = async (
     data: ProfileMetadata,
     links: LinkUpdate[],
     donate: boolean
   ) => {
+    if (!ensureDeployed(profile)) return;
     const call = {
-      address: PROFILE_SYSTEM_ADDRESS,
+      address: profile,
       abi: PROFILE_SYSTEM_ABI,
       functionName: "createProfile",
       args: [data, links],
     } as const;
-    writeContract({ ...call, value: await donationFor(call, donate) });
+    writeContract({ ...call, chainId, value: await donationFor(call, donate) });
   };
 
   return {
@@ -556,22 +684,29 @@ export function useCreateProfile() {
   };
 }
 
-/** Edit a profile — only the given fields and links are written */
+/** Edit a profile â€” only the given fields and links are written */
 export function useUpdateProfile() {
+  const { chainId } = useAccount();
+  const profile = useProfileSystemAddress();
   const {
     writeContract,
-    data: txHash,
+    txHash,
     isPending,
     error,
     reset,
-  } = useWriteContract();
-  const { donationFor, isPreparing } = useDonation();
+    ensureDeployed,
+    submittedChainId,
+  } = useGuardedWrite(profile, "ProfileSystem");
+  const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useWaitForTransactionReceipt({
+    hash: txHash,
+    chainId: submittedChainId ?? chainId,
+  });
 
   const write = async (
     tokenId: bigint,
@@ -579,13 +714,14 @@ export function useUpdateProfile() {
     links: LinkUpdate[],
     donate: boolean
   ) => {
+    if (!ensureDeployed(profile)) return;
     const call = {
-      address: PROFILE_SYSTEM_ADDRESS,
+      address: profile,
       abi: PROFILE_SYSTEM_ABI,
       functionName: "updateProfile",
       args: [tokenId, fields, links],
     } as const;
-    writeContract({ ...call, value: await donationFor(call, donate) });
+    writeContract({ ...call, chainId, value: await donationFor(call, donate) });
   };
 
   return {
@@ -611,25 +747,34 @@ type DevFeeCall =
 
 /** One dev action at a time; `functionName` says which one the status is for */
 export function useDevFeeWrite() {
+  const { chainId } = useAccount();
+  const identity = useIdentitySystemAddress();
   const {
     writeContract,
-    data: txHash,
+    txHash,
     isPending,
     error,
     reset,
+    ensureDeployed,
     variables,
-  } = useWriteContract();
+    submittedChainId,
+  } = useGuardedWrite(identity, "IdentitySystem");
 
   const {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash: txHash });
+  } = useWaitForTransactionReceipt({
+    hash: txHash,
+    chainId: submittedChainId ?? chainId,
+  });
 
   const write = (call: DevFeeCall) => {
+    if (!ensureDeployed(identity)) return;
     writeContract({
-      address: IDENTITY_SYSTEM_ADDRESS,
+      address: identity,
       abi: IDENTITY_SYSTEM_ABI,
+      chainId,
       ...call,
     });
   };

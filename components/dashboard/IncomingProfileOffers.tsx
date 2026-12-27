@@ -17,6 +17,7 @@ import {
 } from "@/hooks/useProfileOffers";
 import { getContractErrorMessage } from "@/lib/errors";
 import { truncateAddress } from "@/lib/helpers";
+import { senderName } from "@/lib/notifications";
 import { formatTokenId } from "@/lib/tokenId";
 
 const RETRY = "text-brand-green hover:underline";
@@ -307,9 +308,7 @@ function OfferRow({
   const id = formatTokenId(offer.tokenId);
   const label = profile?.username ? `@${profile.username}` : "Profile";
   // Until the accept, the profile is still the sender's own
-  const sender =
-    profile?.name.trim() ||
-    (profile?.username ? `@${profile.username}` : truncateAddress(offer.from));
+  const sender = senderName(profile) ?? truncateAddress(offer.from);
 
   return (
     <li className="flex flex-col gap-3 rounded-[16px] border border-card-border p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">

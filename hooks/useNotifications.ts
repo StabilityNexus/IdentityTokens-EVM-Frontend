@@ -8,11 +8,7 @@ import {
   usePublicClient,
   useReadContracts,
 } from "wagmi";
-import {
-  DEPLOY_BLOCKS,
-  IDENTITY_SYSTEM_ABI,
-  PROFILE_SYSTEM_ABI,
-} from "@/lib/contracts";
+import { DEPLOY_BLOCKS, IDENTITY_SYSTEM_ABI } from "@/lib/contracts";
 import {
   bellItems,
   classify,
@@ -25,6 +21,7 @@ import {
   saveState,
   scanLogs,
   rowSenderName,
+  senderContracts,
   sendersByToken,
   staleReads,
   storageKey,
@@ -249,22 +246,7 @@ export function useNotifications() {
     allowFailure: true,
     contracts:
       profileSystem && identity
-        ? senderIds.flatMap((id) => [
-            {
-              address: profileSystem,
-              abi: PROFILE_SYSTEM_ABI,
-              functionName: "getProfile" as const,
-              args: [BigInt(id)] as const,
-              chainId,
-            },
-            {
-              address: identity,
-              abi: IDENTITY_SYSTEM_ABI,
-              functionName: "ownerOf" as const,
-              args: [BigInt(id)] as const,
-              chainId,
-            },
-          ])
+        ? senderContracts(senderIds, profileSystem, identity, chainId)
         : [],
     query: {
       enabled: !!profileSystem && !!identity && senderIds.length > 0,

@@ -1,6 +1,7 @@
 import { truncateAddress } from "./helpers";
 import { formatTokenId, tokenTypeOf } from "./tokenId";
 import { readKey, writeKey } from "./storage";
+import { IDENTITY_SYSTEM_ABI, PROFILE_SYSTEM_ABI } from "./contracts";
 import { TOKEN_TYPE, type TokenAttester } from "./types";
 
 const KINDS = [
@@ -330,9 +331,37 @@ type ProfileName = { name?: string; username?: string };
 type Read = { status: "success" | "failure"; result?: unknown };
 
 /**
- * Each token's profile and current owner, from the senders multicall, which
- * reads getProfile and then ownerOf for each token in `ids` (so token i's are
- * at 2i and 2i + 1). A failed read leaves its field undefined.
+ * The senders multicall: getProfile and then ownerOf for each token in `ids`,
+ * in the order `sendersByToken` reads them back.
+ */
+export function senderContracts(
+  ids: readonly string[],
+  profileSystem: `0x${string}`,
+  identity: `0x${string}`,
+  chainId: number | undefined
+) {
+  return ids.flatMap((id) => [
+    {
+      address: profileSystem,
+      abi: PROFILE_SYSTEM_ABI,
+      functionName: "getProfile" as const,
+      args: [BigInt(id)] as const,
+      chainId,
+    },
+    {
+      address: identity,
+      abi: IDENTITY_SYSTEM_ABI,
+      functionName: "ownerOf" as const,
+      args: [BigInt(id)] as const,
+      chainId,
+    },
+  ]);
+}
+
+/**
+ * Each token's profile and current owner, from the senders multicall
+ * (`senderContracts`: token i's are at 2i and 2i + 1). A failed read leaves
+ * its field undefined.
  */
 export function sendersByToken(
   ids: readonly string[],
@@ -368,10 +397,17 @@ export function gapItem(skippedTo: bigint, at: number): AppNotification {
  * first visit, though its cursor is still null.
  */
 export function leavesGap(
-  state: Pick<NotificationState, "cursor" | "fromV1">,
+  state: Pick<NotificationState, "cursor" | "fromV1" | "v1Cursor">,
   skippedTo: bigint | null
 ): skippedTo is bigint {
-  return skippedTo !== null && (state.cursor !== null || state.fromV1 === true);
+  if (skippedTo === null) return false;
+  if (state.cursor !== null) return true;
+  if (!state.fromV1) return false;
+  // After a v1 carry-over, blocks up to v1's cursor were scanned by v1, whose
+  // rows carry over; only blocks past it are flagged. (v1 never read the
+  // transfer kinds, so a skipped one below v1's cursor isn't flagged; Home
+  // still lists open transfers.)
+  return state.v1Cursor == null || skippedTo > BigInt(state.v1Cursor);
 }
 
 /**
@@ -492,6 +528,7 @@ export function describe(item: AppNotification): string {
       return `${who} revoked their attestation on ${token}`;
     case "received":
       return `You received ${token} from ${who}`;
+    // Never listed (`isShown`); here only so the switch covers every kind.
     case "accepted":
       return `You accepted ${token} from ${who}`;
     case "profileOffered":
@@ -617,6 +654,8 @@ export interface NotificationState {
    * the v1 key has a read time, so its first scan isn't a first visit.
    */
   fromV1?: boolean;
+  /** With fromV1, the block v1 had scanned to (never stored either) */
+  v1Cursor?: string | null;
 }
 
 const EMPTY_STATE: NotificationState = {
@@ -639,7 +678,8 @@ export function storageKey(
 /**
  * The states in memory too, for a browser that blocks storage (or a write
  * that fails): without them every poll would be a first scan, re-reading all
- * history and refreshing profile reads each time.
+ * history and refreshing profile reads each time. Never cleared: one entry
+ * per chain, contract and wallet key in a tab.
  */
 const memoryStates = new Map<string, string>();
 
@@ -699,11 +739,10 @@ const v1Key = (key: string) =>
   key.includes(":v2:") ? key.replace(":v2:", ":v1:") : undefined;
 
 /**
- * What storage and this tab's memory hold for `key`, merged. With nothing
- * under a v2 key yet, the v1 key's read time carries over, so moving to v2
+ * What storage and this tab's memory hold for `key`, merged. Until a v2 scan
+ * saves a cursor, the v1 key's read time and rows carry over, so moving to v2
  * keeps unread rows unread (the first v2 scan re-reads the history). The v1
- * key stays, for a tab or build still on it, and is read only until a v2
- * scan saves a cursor.
+ * key stays, for a tab or build still on it.
  */
 export function loadState(key: string): NotificationState {
   const stored = parseState(readKey(key));
@@ -717,15 +756,22 @@ export function loadState(key: string): NotificationState {
         : mergeState(remembered, stored)
       : (stored ?? remembered);
   if (state?.cursor) return state;
-  // No scan has saved a cursor yet. The v1 key is never removed, so its read
-  // time marks a carry-over even after a read-only save (the panel closed
-  // before the first scan); a fresh visitor has none.
+  // No scan has saved a cursor yet. The v1 key is never removed, so it marks
+  // a carry-over even after a read-only save (the panel closed before the
+  // first scan); a fresh visitor has none. Its rows carry over (re-read logs
+  // replace them by id), and its cursor bounds the gap row (`leavesGap`).
   const old = v1Key(key);
-  const v1ReadAt = old ? (parseState(readKey(old))?.lastReadAt ?? null) : null;
-  if (v1ReadAt === null) return state ?? EMPTY_STATE;
-  return state
-    ? { ...state, fromV1: true }
-    : { ...EMPTY_STATE, lastReadAt: v1ReadAt, fromV1: true };
+  const v1 = old ? parseState(readKey(old)) : null;
+  if (!v1 || v1.lastReadAt === null) return state ?? EMPTY_STATE;
+  return {
+    ...mergeState(state ?? { ...EMPTY_STATE, lastReadAt: v1.lastReadAt }, {
+      // Not v1's gap rows: the first v2 scan reads that range again, and an
+      // old gap would hide the transfer rows it finds there.
+      items: v1.items.filter((item) => item.kind !== "gap"),
+    }),
+    fromV1: true,
+    v1Cursor: v1.cursor,
+  };
 }
 
 /** Merges `next` into what's stored, so two open tabs don't undo each other. */
@@ -733,7 +779,15 @@ export function saveState(
   key: string,
   next: Partial<NotificationState>
 ): NotificationState {
-  const merged = mergeState(loadState(key), next);
+  const loaded = loadState(key);
+  // A read time saved before a first visit's first scan (the panel closed
+  // while it ran) isn't kept: that scan's baseline then counts the history
+  // as read, instead of all of it reading as unread.
+  const firstVisit = loaded.cursor === null && loaded.lastReadAt === null;
+  const merged = mergeState(
+    loaded,
+    firstVisit && next.cursor == null ? { ...next, lastReadAt: null } : next
+  );
   const raw = JSON.stringify(merged);
   memoryStates.set(key, raw);
   writeKey(key, raw);

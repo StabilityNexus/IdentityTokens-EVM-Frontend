@@ -20,6 +20,7 @@ import {
   rowSenderName,
   saveState,
   scanLogs,
+  senderContracts,
   senderName,
   sendersByToken,
   staleReads,
@@ -114,6 +115,11 @@ const mixed = offer("ProfileTransferOffered", upper(ALICE), upper(ME));
 assert.equal(kind(mixed), "profileOffered");
 assert.equal(classify(mixed, ctx).actor, ALICE);
 assert.equal(kind(offer("ProfileTransferOffered", ME, ALICE)), null);
+assert.equal(
+  kind(offer("ProfileTransferOffered", ME, ME)),
+  null,
+  "not to oneself"
+);
 assert.equal(kind(offer("ProfileTransferCancelled", ME, ALICE)), null);
 assert.equal(kind(offer("ProfileTransferOffered", ALICE, BOB)), null);
 // A profile moves on the recipient's accept: the old holder is told, and the
@@ -1216,6 +1222,141 @@ for (const [kind, named] of [
   ["attested", false],
 ]) {
   assert.equal(isOfferRow(kind), named, kind);
+}
+
+// A first visit whose panel closed before the first scan: that read time
+// isn't kept, so the scan's baseline counts the history as read instead of
+// all of it reading as unread. After a scan has saved a cursor, closing the
+// panel saves its read time as before.
+{
+  const firstStore = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) => firstStore.get(k) ?? null,
+      setItem: (k, v) => firstStore.set(k, v),
+    },
+  };
+  const key = storageKey(3, ALICE, ME);
+  saveState(key, { lastReadAt: 0 });
+  const history = [1, 2, 3, 4, 5].map((i) => ({
+    id: `0x${i}:0`,
+    kind: "devFee",
+    at: 100 + i,
+    block: String(100 + i),
+  }));
+  const scanned = saveState(key, { cursor: "200", items: history });
+  assert.equal(scanned.lastReadAt, null, "the baseline still runs");
+  const read = saveState(key, { lastReadAt: 105 });
+  assert.equal(read.lastReadAt, 105, "later read times are kept");
+  assert.equal(unreadCount(bellItems(read.items), read.lastReadAt), 0);
+
+  // A v1 upgrade carries v1's rows over too, and v1's cursor bounds the gap
+  // row: blocks v1 had scanned aren't "couldn't be loaded".
+  const v2 = storageKey(4, ALICE, ME);
+  firstStore.set(
+    v2.replace(":v2:", ":v1:"),
+    JSON.stringify({
+      cursor: "5000",
+      lastReadAt: 50,
+      items: [
+        { id: "0xr:0", kind: "received", tokenId: "7", actor: BOB, at: 40 },
+        {
+          id: "0xf:1",
+          kind: "flagged",
+          tokenId: "7",
+          actor: BOB,
+          value: "1",
+          at: 45,
+        },
+        { id: "gap:4000", kind: "gap", at: 44 },
+      ],
+    })
+  );
+  const upgraded = loadState(v2);
+  assert.deepEqual(
+    upgraded.items.map((i) => i.id).sort(),
+    ["0xf:1", "0xr:0"],
+    "v1's rows, not its gap rows"
+  );
+  // A v1 key with no read time carries nothing over
+  const unread = storageKey(5, ALICE, ME);
+  firstStore.set(
+    unread.replace(":v2:", ":v1:"),
+    JSON.stringify({
+      cursor: "5000",
+      lastReadAt: null,
+      items: [{ id: "0xz:0", kind: "devFee", at: 1 }],
+    })
+  );
+  assert.deepEqual(loadState(unread).items, []);
+  assert.equal(loadState(unread).fromV1, undefined);
+  assert.equal(upgraded.lastReadAt, 50);
+  assert.equal(leavesGap(upgraded, 4500n), false, "within v1's range");
+  assert.equal(leavesGap(upgraded, 5000n), false, "up to v1's cursor");
+  assert.equal(leavesGap(upgraded, 6000n), true, "past v1's cursor");
+  const firstV2 = saveState(v2, { cursor: "9000", items: [] });
+  assert.deepEqual(
+    firstV2.items.map((i) => i.id).sort(),
+    ["0xf:1", "0xr:0"],
+    "v1's rows are kept"
+  );
+  const raw = JSON.parse(firstStore.get(v2));
+  assert.ok(
+    !("fromV1" in raw) && !("v1Cursor" in raw),
+    "the v1 marks aren't stored"
+  );
+}
+
+// The newest gap decides which offer rows are left out, even with several
+// gaps; an offer at exactly the gap's block is left out too.
+{
+  const offerAt = (block) => ({
+    id: `0x${block}:0`,
+    kind: "profileOffered",
+    tokenId: String(30000000000n + BigInt(block)),
+    actor: ALICE,
+    at: block,
+    block: String(block),
+  });
+  const rows = bellItems([
+    gapItem(1000n, 1000),
+    gapItem(4500n, 4500),
+    offerAt(3000),
+    offerAt(4500),
+    offerAt(4501),
+  ]);
+  assert.deepEqual(
+    rows.filter((r) => r.kind === "profileOffered").map((r) => r.block),
+    ["4501"]
+  );
+  // Only offer rows are left out behind a gap; a cancel row stays
+  const cancelAt3000 = {
+    ...offerAt(3000),
+    id: "0xc:0",
+    kind: "profileOfferWithdrawn",
+  };
+  assert.ok(
+    bellItems([gapItem(4500n, 4500), cancelAt3000]).some(
+      (r) => r.id === "0xc:0"
+    )
+  );
+}
+
+// The senders multicall reads back in the order senderContracts builds it.
+{
+  const PS = "0x00000000000000000000000000000000000000d1";
+  const IS = "0x00000000000000000000000000000000000000d2";
+  const contracts = senderContracts(["7", "8"], PS, IS, 1);
+  const profile = { name: "Alice", username: "alice" };
+  const reads = contracts.map((c) =>
+    c.functionName === "getProfile"
+      ? { status: "success", result: profile }
+      : { status: "success", result: ALICE }
+  );
+  const seven = sendersByToken(["7", "8"], reads).get("7");
+  assert.deepEqual(seven, { profile, owner: ALICE });
+  assert.equal(contracts[0].address, PS);
+  assert.equal(contracts[1].address, IS);
 }
 
 console.log("notifications: all checks passed");

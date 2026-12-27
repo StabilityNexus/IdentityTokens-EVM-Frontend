@@ -3,6 +3,7 @@
 import React, { useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
+import { TokenClaim } from "./TokenClaim";
 import { Modal } from "@/components/ui/Modal";
 import { useAttestersDetailed } from "@/hooks/useIdentityReads";
 import { getEtherscanAddressUrl } from "@/lib/errors";
@@ -77,6 +78,8 @@ export function AttestersModal({
       widthClassName="max-w-lg"
     >
       <div className="flex flex-col gap-4">
+        <TokenClaim tokenId={tokenId} />
+
         <div className="flex items-center justify-between gap-3">
           <p className="font-utsaha text-sm text-gray-400">
             {activeOnly ? "Active" : "All"} · {attesters.length}

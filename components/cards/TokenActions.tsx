@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useAccount } from "wagmi";
+import { TokenClaim } from "@/components/attestations/TokenClaim";
 import { AttestModal } from "@/components/forms/AttestModal";
 import { ConfirmTxModal } from "@/components/forms/ConfirmTxModal";
 import { useHasAttested, useRootId } from "@/hooks/useIdentityReads";
@@ -142,7 +143,9 @@ export function TokenActions({
           tone="yellow"
           onConfirm={(donate) => flag.write(tokenId, donate)}
           onClose={() => setConfirming(null)}
-        />
+        >
+          <TokenClaim tokenId={tokenId} />
+        </ConfirmTxModal>
       )}
     </>
   );

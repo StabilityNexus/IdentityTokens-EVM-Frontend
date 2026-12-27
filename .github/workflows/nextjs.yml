@@ -9,7 +9,7 @@ on:
 
 jobs:
   build:
-    name: CI Checks (lint → format → build)
+    name: CI Checks (lint → format → check scripts → build)
     runs-on: ubuntu-latest
 
     steps:
@@ -43,6 +43,13 @@ jobs:
 
       - name: Format Check Successful
         run: echo "Formatting checks passed"
+
+      # -------------------- CHECK SCRIPTS --------------------
+      - name: Run Check Scripts
+        run: npm run check
+
+      - name: Check Scripts Successful
+        run: echo "Check scripts passed"
 
       # -------------------- BUILD --------------------
       - name: Build with Next.js

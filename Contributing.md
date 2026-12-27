@@ -181,7 +181,15 @@ npm run format
 npm run check-format
 ```
 
-PRs failing lint/format checks may be rejected.
+## 🧪 Run the Check Scripts
+
+```bash
+npm run check
+```
+
+This runs every `check:*` script in `package.json`. CI runs it too.
+
+PRs failing lint, format or check scripts may be rejected.
 
 ---
 

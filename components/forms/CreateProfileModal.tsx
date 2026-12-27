@@ -12,6 +12,8 @@ import { FaDiscord, FaGithub, FaXTwitter } from "react-icons/fa6";
 import { useCreateProfile, useUpdateProfile } from "@/hooks/useIdentityWrites";
 import { useIdentityGate } from "@/hooks/useIdentityGate";
 import { useUsernameTaken } from "@/hooks/useIdentityReads";
+import { useGuardedClose } from "@/hooks/useGuardedClose";
+import { CloseNotice } from "@/components/ui/CloseNotice";
 import { CreateProfileModalProps, TxStatus } from "@/lib/types";
 import { TransactionStatus } from "@/components/ui/TransactionStatus";
 import { DonationCheckbox } from "@/components/ui/DonationCheckbox";
@@ -161,14 +163,19 @@ export function CreateProfileModal({
     onClose();
   }, [onClose, createProfile, updateProfile]);
 
+  const { closeNotice, dismiss, requestClose } = useGuardedClose(
+    isSubmitting,
+    handleClose
+  );
+
   // Keep the latest closer in a ref so the key listener below can stay stable.
   // The ref is written in an effect rather than during render — refs must not
   // be touched while rendering.
   const dialogRef = useRef<HTMLDivElement>(null);
-  const closeRef = useRef(handleClose);
+  const closeRef = useRef(requestClose);
   useEffect(() => {
-    closeRef.current = handleClose;
-  }, [handleClose]);
+    closeRef.current = requestClose;
+  }, [requestClose]);
 
   const submitProfile = useCallback(() => {
     setStep("submitting");
@@ -269,12 +276,19 @@ export function CreateProfileModal({
 
   useEffect(() => {
     if (step === "submitting" && activeWrite.isSuccess) {
-      if (!isEdit) {
+      // An edit's only refresh is onSuccess, so it runs now rather than in the
+      // timer: closing during the delay must not leave the page on old data.
+      // This follows today's callers: the profile page's edit onSuccess only
+      // refetches, while the navbar's create onSuccess also closes the modal,
+      // so it stays in the timer. An edit caller that closes would need it too.
+      if (isEdit) {
+        onSuccess?.();
+      } else {
         refetchHasProfile();
         refetchProfileTokenId();
       }
       const timer = setTimeout(() => {
-        onSuccess?.();
+        if (!isEdit) onSuccess?.();
         closeRef.current();
       }, 2000);
       return () => clearTimeout(timer);
@@ -298,8 +312,8 @@ export function CreateProfileModal({
 
   return (
     <div
-      className="animate-in fade-in fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm duration-200 sm:items-center"
-      onClick={() => !isSubmitting && handleClose()}
+      className="animate-in fade-in fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm duration-200"
+      onClick={dismiss}
       role="presentation"
     >
       <div
@@ -332,7 +346,7 @@ export function CreateProfileModal({
 
           <button
             type="button"
-            onClick={handleClose}
+            onClick={requestClose}
             aria-label="Close"
             className="absolute top-4 right-4 z-10 rounded-full p-2 text-gray-300 transition-colors hover:bg-white/10 hover:text-white"
           >
@@ -519,13 +533,13 @@ export function CreateProfileModal({
               />
             </div>
           )}
+          <CloseNotice notice={closeNotice} className="mb-3" />
 
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
             <button
               type="button"
-              onClick={handleClose}
-              disabled={isSubmitting}
-              className="rounded-xl border border-white/10 px-5 py-2.5 font-utsaha text-gray-300 transition-colors hover:bg-white/5 hover:text-white disabled:opacity-40 sm:w-auto"
+              onClick={requestClose}
+              className="rounded-xl border border-white/10 px-5 py-2.5 font-utsaha text-gray-300 transition-colors hover:bg-white/5 hover:text-white sm:w-auto"
             >
               Cancel
             </button>

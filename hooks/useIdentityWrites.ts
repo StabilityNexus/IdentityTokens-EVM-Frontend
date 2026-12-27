@@ -1,12 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import {
-  useAccount,
-  usePublicClient,
-  useWriteContract,
-  useWaitForTransactionReceipt,
-} from "wagmi";
+import { useAccount, usePublicClient, useWriteContract } from "wagmi";
 import {
   toHex,
   type Address,
@@ -21,6 +16,7 @@ import {
 import { donationAmount } from "@/lib/devFee";
 import type { FieldUpdate, LinkUpdate } from "@/lib/profileData";
 import { useDevFee } from "@/hooks/useIdentityReads";
+import { useCheckedReceipt } from "@/hooks/useCheckedReceipt";
 import {
   useIdentitySystemAddress,
   useProfileSystemAddress,
@@ -138,7 +134,7 @@ export function useCreateRootIdentity({ chainId }: { chainId?: number } = {}) {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({
+  } = useCheckedReceipt({
     hash: txHash,
     chainId: submittedChainId ?? writeChainId,
   });
@@ -189,7 +185,7 @@ export function useCreateToken() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({
+  } = useCheckedReceipt({
     hash: txHash,
     chainId: submittedChainId ?? chainId,
   });
@@ -251,7 +247,7 @@ export function useAttestToken() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({
+  } = useCheckedReceipt({
     hash: txHash,
     chainId: submittedChainId ?? chainId,
   });
@@ -302,7 +298,7 @@ export function useRevokeAttestation() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({
+  } = useCheckedReceipt({
     hash: txHash,
     chainId: submittedChainId ?? chainId,
   });
@@ -349,7 +345,7 @@ export function useFlagToken() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({
+  } = useCheckedReceipt({
     hash: txHash,
     chainId: submittedChainId ?? chainId,
   });
@@ -396,7 +392,7 @@ export function useBurnToken() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({
+  } = useCheckedReceipt({
     hash: txHash,
     chainId: submittedChainId ?? chainId,
   });
@@ -443,7 +439,7 @@ export function useTransferToken() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({
+  } = useCheckedReceipt({
     hash: txHash,
     chainId: submittedChainId ?? chainId,
   });
@@ -528,7 +524,7 @@ function useProfileOfferWrite(
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({
+  } = useCheckedReceipt({
     hash: sent?.hash,
     chainId: sent?.chainId,
   });
@@ -652,7 +648,7 @@ export function useCreateProfile() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({
+  } = useCheckedReceipt({
     hash: txHash,
     chainId: submittedChainId ?? chainId,
   });
@@ -703,7 +699,7 @@ export function useUpdateProfile() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({
+  } = useCheckedReceipt({
     hash: txHash,
     chainId: submittedChainId ?? chainId,
   });
@@ -764,7 +760,7 @@ export function useDevFeeWrite() {
     isLoading: isConfirming,
     isSuccess,
     error: receiptError,
-  } = useWaitForTransactionReceipt({
+  } = useCheckedReceipt({
     hash: txHash,
     chainId: submittedChainId ?? chainId,
   });

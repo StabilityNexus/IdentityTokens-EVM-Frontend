@@ -63,13 +63,16 @@ function OfferStatus({ tokenId }: { tokenId: bigint }) {
   useEffect(() => {
     if (!cancel.isSuccess) return;
     refresh();
-    // Stop polling after a while even if the offer still reads as open (it
-    // may have been made again to the same wallet in the meantime).
+    // After a while, stop polling and show the offer again if it still reads
+    // as open (it may have been made again to the same wallet).
     const timer = setTimeout(() => setCancelledFor(undefined), 30_000);
     return () => clearTimeout(timer);
   }, [cancel.isSuccess, refresh]);
 
   const hasOffer = !!pending && !isAddressEqual(pending, zeroAddress);
+  // A read still showing the wallet just cancelled for (a node a block
+  // behind, or a refetch that failed) is the old offer, not a live one.
+  const showOffer = hasOffer && !(cancel.isSuccess && pending === cancelledFor);
   // "The offer changed" says nothing once there is no offer left to check.
   const cancelError = offerChanged && !hasOffer ? null : cancel.error;
 
@@ -107,7 +110,7 @@ function OfferStatus({ tokenId }: { tokenId: bigint }) {
 
   return (
     <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-blue/30 bg-brand-blue/10 px-3 py-2 font-utsaha text-sm xl:col-span-12">
-      {hasOffer ? (
+      {showOffer ? (
         <span role="status" className="min-w-0 text-gray-300">
           Profile Transfer sent to{" "}
           <Link
@@ -130,12 +133,10 @@ function OfferStatus({ tokenId }: { tokenId: bigint }) {
         </span>
       )}
 
-      {hasOffer && (
+      {showOffer && (
         <button
           type="button"
-          disabled={
-            cancel.isLoading || (cancel.isSuccess && pending === cancelledFor)
-          }
+          disabled={cancel.isLoading}
           onClick={() => {
             cancel.reset();
             setConfirming(true);

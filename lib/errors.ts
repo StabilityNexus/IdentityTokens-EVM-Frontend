@@ -1,3 +1,114 @@
+import { decodeErrorResult, toFunctionSelector, type Hex } from "viem";
+import { IDENTITY_SYSTEM_ABI, PROFILE_SYSTEM_ABI } from "./contracts";
+
+const CONTRACT_ERRORS_ABI = [...IDENTITY_SYSTEM_ABI, ...PROFILE_SYSTEM_ABI];
+
+/**
+ * Our errors by selector: for a bare selector, and to tell ours from Error
+ * and Panic.
+ */
+const ERROR_NAMES = new Map<string, string>(
+  CONTRACT_ERRORS_ABI.flatMap((item) =>
+    item.type === "error"
+      ? [
+          [
+            toFunctionSelector(
+              `${item.name}(${item.inputs.map((input) => input.type).join(",")})`
+            ),
+            item.name,
+          ] as const,
+        ]
+      : []
+  )
+);
+
+interface DecodedRevert {
+  errorName: string;
+  args?: readonly unknown[];
+}
+
+/**
+ * The error a raw revert payload encodes, with its arguments. A bare selector
+ * (Anvil writes the arguments after it) matches without them.
+ */
+function decodeRevert(data: Hex): DecodedRevert | undefined {
+  try {
+    const { errorName, args } = decodeErrorResult({
+      abi: CONTRACT_ERRORS_ABI,
+      data,
+    });
+    return { errorName, args };
+  } catch {
+    const errorName = ERROR_NAMES.get(data.slice(0, 10).toLowerCase());
+    return errorName ? { errorName } : undefined;
+  }
+}
+
+/** viem's wording for each Solidity panic code (its panicReasons isn't exported). */
+const PANIC_REASONS: Record<number, string> = {
+  1: "An `assert` condition failed.",
+  17: "Arithmetic operation resulted in underflow or overflow.",
+  18: "Division or modulo by zero (e.g. `5 / 0` or `23 % 0`).",
+  33: "Attempted to convert to an invalid type.",
+  34: "Attempted to access a storage byte array that is incorrectly encoded.",
+  49: "Performed `.pop()` on an empty array",
+  50: "Array index is out of bounds.",
+  65: "Allocated too much memory or created an array which is too large.",
+  81: "Attempted to call a zero-initialized variable of internal function type.",
+};
+
+/** The reason a built-in Error(string) or Panic revert carries, if it is one. */
+function builtinReason(revert: DecodedRevert | undefined): string | undefined {
+  const arg = revert?.args?.[0];
+  // "execution reverted" says nothing more than the message around it
+  if (
+    revert?.errorName === "Error" &&
+    typeof arg === "string" &&
+    arg &&
+    arg.toLowerCase() !== "execution reverted"
+  ) {
+    return arg;
+  }
+  if (revert?.errorName === "Panic" && typeof arg === "bigint") {
+    return PANIC_REASONS[Number(arg)] ?? `Panic code 0x${arg.toString(16)}.`;
+  }
+  return undefined;
+}
+
+const REVERT_DATA = /^0x[0-9a-fA-F]{8,}$/;
+
+const CONTRACT_ERROR_NAMES = new Set(ERROR_NAMES.values());
+const isContractError = (name: string) => CONTRACT_ERROR_NAMES.has(name);
+
+/** The error and its causes, at most 10 deep, so a self-referencing chain can't loop. */
+function causeChain(error: unknown): Record<string, unknown>[] {
+  const chain: Record<string, unknown>[] = [];
+  let node: unknown = error;
+  for (let depth = 0; node && depth < 10; depth += 1) {
+    const current = node as Record<string, unknown>;
+    chain.push(current);
+    node = current.cause;
+  }
+  return chain;
+}
+
+/**
+ * Decodes the raw revert data on the error or its causes, else Anvil's
+ * "custom error 0x…" text. wagmi replays a reverted receipt with no ABI, so
+ * this data is all there is.
+ */
+function rawRevert(error: unknown, text: string): DecodedRevert | undefined {
+  for (const current of causeChain(error)) {
+    const data = current.data;
+    if (typeof data === "string" && REVERT_DATA.test(data)) {
+      const decoded = decodeRevert(data as Hex);
+      if (decoded) return decoded;
+    }
+  }
+  const fromText = /custom error (0x[0-9a-fA-F]{8,})/.exec(text)?.[1];
+  return fromText ? decodeRevert(fromText as Hex) : undefined;
+}
+
 const CONTRACT_ERROR_MESSAGES: Record<string, string> = {
   // Transfer
   RootNonTransferable: "Your identity can't be transferred to another wallet.",
@@ -7,6 +118,7 @@ const CONTRACT_ERROR_MESSAGES: Record<string, string> = {
   SelfTransfer: "You cannot transfer a token to yourself.",
   ZeroAddress: "Invalid address: cannot send to zero address.",
   NotHolder: "You do not own this token.",
+  ERC721NonexistentToken: "This token doesn't exist; it may have been burned.",
 
   // Identity
   NoRootIdentity: "You need an identity first.",
@@ -76,12 +188,8 @@ const CONTRACT_ERROR_MESSAGES: Record<string, string> = {
  */
 function collectErrorText(error: unknown): string {
   const parts: string[] = [];
-  let node: unknown = error;
 
-  // Bounded, so a self-referencing cause chain cannot loop forever.
-  for (let depth = 0; node && depth < 10; depth += 1) {
-    const current = node as Record<string, unknown>;
-
+  for (const current of causeChain(error)) {
     for (const key of [
       "shortMessage",
       "details",
@@ -101,8 +209,6 @@ function collectErrorText(error: unknown): string {
 
     const data = current.data as Record<string, unknown> | undefined;
     if (typeof data?.errorName === "string") parts.push(data.errorName);
-
-    node = current.cause;
   }
 
   return parts.join("\n");
@@ -113,6 +219,10 @@ export function getContractErrorMessage(error: unknown): string {
 
   const errObj = error as Record<string, unknown>;
 
+  // Our error with no message of its own, named as a last resort
+  let decodedName: string | undefined;
+  // An Error(string) or Panic reason viem already decoded
+  let treeReason: string | undefined;
   // Walk viem's error tree for a ContractFunctionRevertedError or custom errorName
   if (typeof errObj?.walk === "function") {
     let customMsg: string | undefined;
@@ -127,6 +237,17 @@ export function getContractErrorMessage(error: unknown): string {
           customMsg = CONTRACT_ERROR_MESSAGES[errorName];
           return true;
         }
+        if (typeof errorName === "string" && isContractError(errorName)) {
+          decodedName = errorName;
+        }
+        treeReason ??= builtinReason(
+          typeof errorName === "string"
+            ? {
+                errorName,
+                args: data?.args as readonly unknown[] | undefined,
+              }
+            : undefined
+        );
         return false;
       }
     );
@@ -138,10 +259,28 @@ export function getContractErrorMessage(error: unknown): string {
   const errorText =
     typeof error === "string" ? error : collectErrorText(errObj);
 
+  const raw = rawRevert(error, errorText);
+  const rawName = raw?.errorName;
+  if (rawName && CONTRACT_ERROR_MESSAGES[rawName]) {
+    return CONTRACT_ERROR_MESSAGES[rawName];
+  }
+  // Error(string) and Panic: their reason, even when viem's own text is generic
+  const reason = builtinReason(raw) ?? treeReason;
+  if (reason) {
+    return `Execution reverted with reason: ${reason}${/[.!?]$/.test(reason) ? "" : "."}`;
+  }
+  // An Error(string) or Panic with no reason to show keeps viem's text below,
+  // never its name.
+  if (rawName && isContractError(rawName)) decodedName = rawName;
+
   for (const [errorName, message] of Object.entries(CONTRACT_ERROR_MESSAGES)) {
     if (new RegExp(`\\b${errorName}\\b`).test(errorText)) {
       return message;
     }
+  }
+
+  if (decodedName) {
+    return `The contract rejected this transaction (${decodedName}).`;
   }
 
   // Fallback to shortMessage if useful

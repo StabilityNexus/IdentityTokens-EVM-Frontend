@@ -23,6 +23,7 @@
     "check:date": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON node_modules/jiti/lib/jiti-cli.mjs scripts/check-date.mjs",
     "check:claim": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON node_modules/jiti/lib/jiti-cli.mjs scripts/check-token-claim.mjs",
     "check:offers": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON node_modules/jiti/lib/jiti-cli.mjs scripts/check-profile-offers.mjs",
+    "check:errors": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON node_modules/jiti/lib/jiti-cli.mjs scripts/check-errors.mjs",
     "prepare": "husky"
   },
   "lint-staged": {

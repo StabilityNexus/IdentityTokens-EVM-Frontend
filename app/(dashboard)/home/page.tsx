@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useChainId } from "wagmi";
+import { useAccount, useChainId } from "wagmi";
 import { useConnectModal } from "@/hooks/useConnectModal";
 import Metrics from "@/components/dashboard/Metrics";
 import { TokenList } from "@/components/dashboard/TokenList";
@@ -30,10 +30,13 @@ export default function Home() {
 
   const { openConnectModal } = useConnectModal();
   const chainId = useChainId();
+  // The wallet's own chain: useChainId stays put when the wallet moves to a
+  // chain the app isn't configured for.
+  const { chainId: walletChainId } = useAccount();
   // The chain and wallet whose reads have loaded once. Later loads, such as a
   // profile read after an accept, keep the page (and the offers panel's
   // state) up instead of going back to the spinner.
-  const loadKey = `${chainId}:${address}`;
+  const loadKey = `${walletChainId ?? chainId}:${address}`;
   const [loadedFor, setLoadedFor] = useState<string>();
   // Any switch (chain, account, disconnect) starts over: the reads loaded for
   // an earlier key may be gone by the time it returns.
@@ -74,7 +77,9 @@ export default function Home() {
     );
   }
 
-  if (error) {
+  // A failed first load replaces the page. A failed refetch after that keeps
+  // it (and an accept still confirming in the offers panel) and shows inline.
+  if (error && loadedFor !== loadKey) {
     return (
       <div className="flex h-full items-center justify-center bg-app-bg px-4">
         <div className="max-w-md text-center">
@@ -106,6 +111,15 @@ export default function Home() {
 
   return (
     <main className="flex flex-col gap-6 px-4 pt-9 pb-12 sm:px-6 md:pr-14 md:pl-10">
+      {error && (
+        <p
+          role="alert"
+          className="rounded-2xl border border-card-border bg-card-bg px-4 py-3 font-utsaha text-sm text-gray-400 sm:px-6"
+        >
+          Couldn&rsquo;t refresh your identity, so this may be out of date:{" "}
+          {getContractErrorMessage(error)}
+        </p>
+      )}
       {/* Keyed by chain too: its accepted-offer markers are per chain */}
       <IncomingProfileOffers
         key={`${chainId}:${address}`}

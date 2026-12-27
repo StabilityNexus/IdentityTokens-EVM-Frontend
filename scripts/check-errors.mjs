@@ -116,6 +116,16 @@ assert.match(
     isLoading: true,
   });
   assert.equal(otherRevert.isLoading, false, "a replaced send stops loading");
+  // The same error object on every call (every render), not a new one
+  assert.equal(
+    receiptOutcome({
+      data: undefined,
+      error: null,
+      replaced: true,
+      isLoading: false,
+    }).error,
+    otherRevert.error
+  );
   // Still loading while not replaced
   assert.equal(
     receiptOutcome({

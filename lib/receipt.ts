@@ -1,3 +1,8 @@
+/** One instance, so the error's identity stays the same across renders. */
+const REPLACED_ERROR = new Error(
+  "This transaction was cancelled or replaced in the wallet, so it didn't go through."
+);
+
 /**
  * What a receipt query means for the UI: success only when the transaction
  * itself landed and succeeded. A replacement that cancelled it or sent a
@@ -5,7 +10,7 @@
  * (viem's "repriced") still counts as the same send. A revert arrives as the
  * query's `error`, because wagmi throws for a reverted receipt; after a
  * replacement that error is the other call's, so the replaced message wins,
- * and it stops loading: the query keeps retrying a receipt that won't come.
+ * and it stops loading: the query keeps waiting for a receipt that won't come.
  * Once it succeeded, a later failed refetch of the receipt isn't an error.
  */
 export function receiptOutcome<R extends { status: "success" | "reverted" }>({
@@ -31,13 +36,7 @@ export function receiptOutcome<R extends { status: "success" | "reverted" }>({
     isLoading: isLoading && !replaced,
     data: succeeded ? data : undefined,
     isSuccess: succeeded,
-    error: succeeded
-      ? null
-      : replaced
-        ? new Error(
-            "This transaction was cancelled or replaced in the wallet, so it didn't go through."
-          )
-        : error,
+    error: succeeded ? null : replaced ? REPLACED_ERROR : error,
   };
 }
 

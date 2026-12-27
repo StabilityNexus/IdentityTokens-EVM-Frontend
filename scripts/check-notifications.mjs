@@ -5,9 +5,12 @@ import {
   bellItems,
   capStored,
   classify,
+  describe,
   fromAttestations,
+  gapItem,
   isShown,
   keepNewest,
+  leavesGap,
   limitOfferRows,
   loadState,
   OFFER_ROWS,
@@ -20,6 +23,7 @@ import {
   touchesWallet,
   unreadCount,
 } from "../lib/notifications.ts";
+import { formatTokenId } from "../lib/tokenId.ts";
 
 const ME = "0x00000000000000000000000000000000000000aa";
 const ALICE = "0x00000000000000000000000000000000000000bb";
@@ -91,6 +95,20 @@ assert.equal(
   kind(offer("ProfileTransferCancelled", ALICE, ME)),
   "profileOfferWithdrawn"
 );
+// The row names the sender, not the recipient
+assert.equal(
+  classify(offer("ProfileTransferOffered", ALICE, ME), ctx).actor,
+  ALICE
+);
+assert.equal(
+  classify(offer("ProfileTransferCancelled", ALICE, ME), ctx).actor,
+  ALICE
+);
+// Checksummed addresses in a log still match the wallet
+const upper = (a) => `0x${a.slice(2).toUpperCase()}`;
+const mixed = offer("ProfileTransferOffered", upper(ALICE), upper(ME));
+assert.equal(kind(mixed), "profileOffered");
+assert.equal(classify(mixed, ctx).actor, ALICE);
 assert.equal(kind(offer("ProfileTransferOffered", ME, ALICE)), null);
 assert.equal(kind(offer("ProfileTransferCancelled", ME, ALICE)), null);
 assert.equal(kind(offer("ProfileTransferOffered", ALICE, BOB)), null);
@@ -764,7 +782,6 @@ assert.deepEqual(
     localStorage: {
       getItem: (k) => gapStore.get(k) ?? null,
       setItem: (k, v) => gapStore.set(k, v),
-      removeItem: (k) => gapStore.delete(k),
     },
   };
   const at100 = {
@@ -796,10 +813,7 @@ assert.deepEqual(
   assert.equal(next.logs.length, 0, "the cancel is in the skipped blocks");
   const state = saveState("gap", {
     cursor: "5000",
-    items: [
-      ...stored(next.logs),
-      { id: `gap:${next.skippedTo}`, kind: "gap", at: 4500 },
-    ],
+    items: [...stored(next.logs), gapItem(next.skippedTo, 4500)],
   });
   assert.deepEqual(
     bellItems(state.items).map((i) => i.kind),
@@ -814,9 +828,18 @@ assert.deepEqual(
     bellItems([...state.items, ...stored([later])]).map((i) => i.kind),
     ["profileOffered", "gap"]
   );
+}
 
-  // Moving the key to v2 keeps the v1 read time, so unread rows stay unread,
-  // and the v1 key stays for a tab or build still on it.
+// Moving the key to v2 keeps the v1 read time, so unread rows stay unread,
+// and the v1 key stays for a tab or build still on it.
+{
+  const gapStore = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) => gapStore.get(k) ?? null,
+      setItem: (k, v) => gapStore.set(k, v),
+    },
+  };
   const v1 = storageKey(1, ALICE, ME).replace(":v2:", ":v1:");
   const v2 = storageKey(1, ALICE, ME);
   gapStore.set(
@@ -874,7 +897,6 @@ assert.deepEqual(
     localStorage: {
       getItem: (k) => tabStore.get(k) ?? null,
       setItem: (k, v) => tabStore.set(k, v),
-      removeItem: (k) => tabStore.delete(k),
     },
   };
   const X = String(30000000999n);
@@ -1030,7 +1052,6 @@ assert.deepEqual(
     localStorage: {
       getItem: (k) => tabStore.get(k) ?? null,
       setItem: (k, v) => tabStore.set(k, v),
-      removeItem: (k) => tabStore.delete(k),
     },
   };
 
@@ -1045,5 +1066,40 @@ assert.deepEqual(
     "memory ahead kept"
   );
 }
+
+// The three transfer rows' text
+{
+  const id = formatTokenId(PROFILE);
+  const row = (kind) => ({
+    id: "0x9:0",
+    kind,
+    tokenId: String(PROFILE),
+    tokenName: "Profile",
+    actor: ALICE,
+    actorName: "Alice",
+    at: 1,
+  });
+  assert.equal(
+    describe(row("profileOffered")),
+    `Profile Transfer by Alice: Profile (${id}). Accept it on Home`
+  );
+  assert.equal(
+    describe(row("profileOfferWithdrawn")),
+    `The Profile Transfer of Profile (${id}) from Alice was cancelled`
+  );
+  assert.equal(
+    describe(row("offerAccepted")),
+    `Alice accepted your Profile Transfer of Profile (${id})`
+  );
+}
+
+// A scan that runs out of budget leaves a gap row, except on a first visit
+// (no cursor and no read time). A read time carried over from v1 comes with
+// no cursor, but isn't a first visit: its skipped rows may be unread.
+assert.equal(leavesGap({ cursor: null, lastReadAt: null }, 4500n), false);
+assert.equal(leavesGap({ cursor: null, lastReadAt: 50 }, 4500n), true);
+assert.equal(leavesGap({ cursor: "100", lastReadAt: null }, 4500n), true);
+assert.equal(leavesGap({ cursor: "100", lastReadAt: 50 }, null), false);
+assert.equal(gapItem(4500n, 7).id, "gap:4500");
 
 console.log("notifications: all checks passed");

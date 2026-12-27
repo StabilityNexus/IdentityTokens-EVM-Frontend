@@ -8,7 +8,9 @@ import {
   bellItems,
   classify,
   fromAttestations,
+  gapItem,
   keepNewest,
+  leavesGap,
   loadState,
   saveState,
   scanLogs,
@@ -94,7 +96,6 @@ async function scanNotifications(
   onProfileChange: () => void
 ): Promise<NotificationState> {
   const state = loadState(key);
-  const isFirstScan = state.cursor === null;
   const latest = await client.getBlockNumber();
   const from = state.cursor ? BigInt(state.cursor) + 1n : deployBlock;
   if (from > latest) return state;
@@ -127,14 +128,10 @@ async function scanNotifications(
   }));
 
   // A catch-up that ran out of budget leaves a row where the skipped blocks
-  // end. A first visit counts all history as read, so it leaves none.
-  if (!isFirstScan && skippedTo !== null) {
+  // end (see `leavesGap`).
+  if (leavesGap(state, skippedTo)) {
     const block = await client.getBlock({ blockNumber: skippedTo });
-    items.push({
-      id: `gap:${skippedTo}`,
-      kind: "gap",
-      at: Number(block.timestamp),
-    });
+    items.push(gapItem(skippedTo, Number(block.timestamp)));
   }
 
   return saveState(key, { cursor: latest.toString(), items });

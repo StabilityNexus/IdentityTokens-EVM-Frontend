@@ -216,7 +216,7 @@ export function fromAttestations(
 ): AppNotification[] {
   const receivedAt = new Map<string, number>();
   for (const { kind, tokenId, at } of logItems) {
-    if ((kind === "received" || kind === "accepted") && tokenId) {
+    if (isHoldRow(kind) && tokenId) {
       receivedAt.set(tokenId, Math.max(at, receivedAt.get(tokenId) ?? 0));
     }
   }
@@ -289,6 +289,32 @@ export async function scanLogs<T>(
     }
   }
   return { logs: chunks.reverse().flat(), skippedTo: null };
+}
+
+/** An offer or withdrawal row, which the offer-row rules govern. */
+const isOfferRow = (kind: string) =>
+  kind === "profileOffered" || kind === "profileOfferWithdrawn";
+
+/** A row that dates the wallet's hold of a token. */
+const isHoldRow = (kind: string) => kind === "received" || kind === "accepted";
+
+/** The row left where a catch-up scan's skipped blocks end. */
+export function gapItem(skippedTo: bigint, at: number): AppNotification {
+  return { id: `gap:${skippedTo}`, kind: "gap", at };
+}
+
+/**
+ * Whether a scan that ran out of budget at `skippedTo` leaves a gap row. A
+ * first visit counts all history as read, so it leaves none; a read time
+ * carried over from v1 isn't one, though its cursor is still null.
+ */
+export function leavesGap(
+  state: Pick<NotificationState, "cursor" | "lastReadAt">,
+  skippedTo: bigint | null
+): skippedTo is bigint {
+  return (
+    skippedTo !== null && (state.cursor !== null || state.lastReadAt !== null)
+  );
 }
 
 /**
@@ -457,7 +483,7 @@ export function capStored<T>(
   const dated = new Set<string>();
   for (const entry of kept) {
     const { kind, tokenId } = itemOf(entry);
-    if ((kind === "received" || kind === "accepted") && tokenId) {
+    if (isHoldRow(kind) && tokenId) {
       dated.add(tokenId);
     }
   }
@@ -465,7 +491,7 @@ export function capStored<T>(
   for (const entry of entries.slice(MAX_STORED)) {
     if (extra >= MAX_STORED) break;
     const { kind, tokenId } = itemOf(entry);
-    if ((kind === "received" || kind === "accepted") && tokenId) {
+    if (isHoldRow(kind) && tokenId) {
       if (!dated.has(tokenId)) {
         dated.add(tokenId);
         kept.push(entry);
@@ -497,8 +523,8 @@ export function limitOfferRows<T>(
   const settled = new Set<string | undefined>();
   return entries.filter((entry) => {
     const { kind, tokenId } = itemOf(entry);
-    if (kind !== "profileOffered" && kind !== "profileOfferWithdrawn") {
-      if (kind === "received" || kind === "accepted") settled.add(tokenId);
+    if (!isOfferRow(kind)) {
+      if (isHoldRow(kind)) settled.add(tokenId);
       return true;
     }
     if (settled.has(tokenId) || seen.has(tokenId) || seen.size >= OFFER_ROWS) {
@@ -586,10 +612,7 @@ function mergeState(
     next = {
       ...next,
       items: next.items.filter(
-        (item) =>
-          (item.kind !== "profileOffered" &&
-            item.kind !== "profileOfferWithdrawn") ||
-          kept.has(item.id)
+        (item) => !isOfferRow(item.kind) || kept.has(item.id)
       ),
     };
   }

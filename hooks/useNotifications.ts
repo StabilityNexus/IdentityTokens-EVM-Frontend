@@ -2,18 +2,29 @@
 
 import { useCallback, useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAccount, useConfig, usePublicClient } from "wagmi";
-import { DEPLOY_BLOCKS, IDENTITY_SYSTEM_ABI } from "@/lib/contracts";
+import {
+  useAccount,
+  useConfig,
+  usePublicClient,
+  useReadContracts,
+} from "wagmi";
+import {
+  DEPLOY_BLOCKS,
+  IDENTITY_SYSTEM_ABI,
+  PROFILE_SYSTEM_ABI,
+} from "@/lib/contracts";
 import {
   bellItems,
   classify,
   fromAttestations,
   gapItem,
+  isOfferRow,
   keepNewest,
   leavesGap,
   loadState,
   saveState,
   scanLogs,
+  senderName,
   staleReads,
   storageKey,
   unreadCount,
@@ -26,7 +37,10 @@ import { useMultipleTokenDetails } from "./useIdentityReads";
 import { useRefreshProfileState } from "./useProfileOffers";
 import { useNotificationContext } from "./useNotificationContext";
 import { useTokenAttesters } from "./useTokenAttesters";
-import { useIdentitySystemAddress } from "./useSystemAddresses";
+import {
+  useIdentitySystemAddress,
+  useProfileSystemAddress,
+} from "./useSystemAddresses";
 import type { TokenTuple } from "./useWalletTokenList";
 
 type Client = NonNullable<ReturnType<typeof usePublicClient>>;
@@ -213,6 +227,34 @@ export function useNotifications() {
     tokenIds.length > 0 ? tokenIds : undefined
   );
 
+  // Offer and withdrawal rows name the sender from the profile offered, in
+  // one multicall. A failed read (a burned profile, an RPC error) leaves the
+  // row on the sender's address and isn't retried.
+  const profileSystem = useProfileSystemAddress(chainId);
+  const senderIds = useMemo(
+    () => [
+      ...new Set(
+        (scan.data?.items ?? []).flatMap((item) =>
+          item.tokenId && isOfferRow(item.kind) ? [item.tokenId] : []
+        )
+      ),
+    ],
+    [scan.data?.items]
+  );
+  const senders = useReadContracts({
+    allowFailure: true,
+    contracts: profileSystem
+      ? senderIds.map((id) => ({
+          address: profileSystem,
+          abi: PROFILE_SYSTEM_ABI,
+          functionName: "getProfile" as const,
+          args: [BigInt(id)] as const,
+          chainId,
+        }))
+      : [],
+    query: { enabled: !!profileSystem && senderIds.length > 0, retry: false },
+  });
+
   const items = useMemo<AppNotification[]>(() => {
     const names = new Map(
       tokenIds.map((id, i) => {
@@ -222,13 +264,35 @@ export function useNotifications() {
         return [id.toString(), name];
       })
     );
+    const sendersById = new Map(
+      senderIds.map((id, i) => {
+        const read = senders.data?.[i];
+        return [
+          id,
+          read?.status === "success" ? senderName(read.result) : undefined,
+        ];
+      })
+    );
     const logItems = (scan.data?.items ?? []).map((item) =>
       item.tokenId
-        ? { ...item, tokenName: names.get(item.tokenId) || undefined }
+        ? {
+            ...item,
+            tokenName: names.get(item.tokenId) || undefined,
+            ...(isOfferRow(item.kind) && {
+              actorName: sendersById.get(item.tokenId),
+            }),
+          }
         : item
     );
     return bellItems(logItems, fromAttestations(attesters.attesters, logItems));
-  }, [scan.data?.items, tokenIds, details.data, attesters.attesters]);
+  }, [
+    scan.data?.items,
+    tokenIds,
+    details.data,
+    senderIds,
+    senders.data,
+    attesters.attesters,
+  ]);
   const newestAt = items[0]?.at ?? 0;
 
   const setLastReadAt = useCallback(

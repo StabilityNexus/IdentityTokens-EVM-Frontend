@@ -292,11 +292,25 @@ export async function scanLogs<T>(
 }
 
 /** An offer or withdrawal row, which the offer-row rules govern. */
-const isOfferRow = (kind: string) =>
+export const isOfferRow = (kind: string) =>
   kind === "profileOffered" || kind === "profileOfferWithdrawn";
 
 /** A row that dates the wallet's hold of a token. */
 const isHoldRow = (kind: string) => kind === "received" || kind === "accepted";
+
+/**
+ * The sender's name on an offer or withdrawal row, from the profile offered
+ * (still the sender's own until it is accepted): its name, else @username.
+ * Undefined leaves the row on the sender's short address.
+ */
+export function senderName(
+  profile: { name?: string; username?: string } | null | undefined
+): string | undefined {
+  const name = profile?.name?.trim();
+  if (name) return name;
+  const username = profile?.username?.trim();
+  return username ? `@${username}` : undefined;
+}
 
 /** The row left where a catch-up scan's skipped blocks end. */
 export function gapItem(skippedTo: bigint, at: number): AppNotification {

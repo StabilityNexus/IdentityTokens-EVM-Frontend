@@ -18,6 +18,7 @@ import {
   movesProfile,
   saveState,
   scanLogs,
+  senderName,
   staleReads,
   storageKey,
   touchesWallet,
@@ -1091,6 +1092,27 @@ assert.deepEqual(
     describe(row("offerAccepted")),
     `Alice accepted your Profile Transfer of Profile (${id})`
   );
+}
+
+// The sender's name on an offer or withdrawal row: the offered profile's
+// name, else @username, else (undefined) the row keeps the short address.
+assert.equal(
+  senderName({ name: " Alice Example ", username: "alice" }),
+  "Alice Example"
+);
+assert.equal(senderName({ name: "", username: "alice" }), "@alice");
+assert.equal(senderName({ name: " ", username: "" }), undefined);
+assert.equal(senderName(undefined), undefined);
+{
+  const fallback = describe({
+    id: "0x9:1",
+    kind: "profileOffered",
+    tokenId: String(PROFILE),
+    actor: ALICE,
+    actorName: senderName(undefined),
+    at: 1,
+  });
+  assert.match(fallback, /^Profile Transfer by 0x0000…00bb: /);
 }
 
 // A scan that runs out of budget leaves a gap row, except on a first visit

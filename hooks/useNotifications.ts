@@ -228,8 +228,10 @@ export function useNotifications() {
   );
 
   // Offer and withdrawal rows name the sender from the profile offered, in
-  // one multicall. A failed read (a burned profile, an RPC error) leaves the
-  // row on the sender's address and isn't retried.
+  // one multicall. A burned profile reads back empty, and a failed read isn't
+  // retried; both leave the row on the sender's address. Accepted rows keep
+  // the recipient's address: the profile they took still carries the
+  // sender's name.
   const profileSystem = useProfileSystemAddress(chainId);
   const senderIds = useMemo(
     () => [

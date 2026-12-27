@@ -308,8 +308,7 @@ export function senderName(
 ): string | undefined {
   const name = profile?.name?.trim();
   if (name) return name;
-  const username = profile?.username?.trim();
-  return username ? `@${username}` : undefined;
+  return profile?.username ? `@${profile.username}` : undefined;
 }
 
 /** The row left where a catch-up scan's skipped blocks end. */
@@ -319,16 +318,16 @@ export function gapItem(skippedTo: bigint, at: number): AppNotification {
 
 /**
  * Whether a scan that ran out of budget at `skippedTo` leaves a gap row. A
- * first visit counts all history as read, so it leaves none; a read time
- * carried over from v1 isn't one, though its cursor is still null.
+ * first visit counts all history as read, so it leaves none, even if the
+ * panel was closed (setting a read time) before its first scan finished. A
+ * read time carried over from v1 isn't a first visit, though its cursor is
+ * still null.
  */
 export function leavesGap(
-  state: Pick<NotificationState, "cursor" | "lastReadAt">,
+  state: Pick<NotificationState, "cursor" | "fromV1">,
   skippedTo: bigint | null
 ): skippedTo is bigint {
-  return (
-    skippedTo !== null && (state.cursor !== null || state.lastReadAt !== null)
-  );
+  return skippedTo !== null && (state.cursor !== null || state.fromV1 === true);
 }
 
 /**
@@ -569,6 +568,11 @@ export interface NotificationState {
   /** Unix seconds of the newest item read; null until the first load sets a baseline */
   lastReadAt: number | null;
   items: AppNotification[];
+  /**
+   * Set only on the state loaded in place of a v1 key, never stored: its read
+   * time carried over, so its first scan isn't a first visit.
+   */
+  fromV1?: boolean;
 }
 
 const EMPTY_STATE: NotificationState = {
@@ -664,7 +668,9 @@ export function loadState(key: string): NotificationState {
     const lastReadAt = old
       ? (parseState(readKey(old))?.lastReadAt ?? null)
       : null;
-    return { ...EMPTY_STATE, lastReadAt };
+    return lastReadAt === null
+      ? EMPTY_STATE
+      : { ...EMPTY_STATE, lastReadAt, fromV1: true };
   }
   if (!stored || !remembered) return stored ?? remembered ?? EMPTY_STATE;
   // Into whichever scanned further, so its offer rows decide (memory is

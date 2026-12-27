@@ -8,6 +8,7 @@ import {
   describe,
   fromAttestations,
   gapItem,
+  isOfferRow,
   isShown,
   keepNewest,
   leavesGap,
@@ -811,6 +812,7 @@ assert.deepEqual(
   saveState("gap", { cursor: "100", items: stored(first.logs) });
   const next = await scanLogs(getLogs, 101n, 5000n, { range: 500n, budget: 1 });
   assert.equal(next.skippedTo, 4500n);
+  assert.equal(leavesGap(loadState("gap"), next.skippedTo), true);
   assert.equal(next.logs.length, 0, "the cancel is in the skipped blocks");
   const state = saveState("gap", {
     cursor: "5000",
@@ -849,6 +851,7 @@ assert.deepEqual(
   );
   const moved = loadState(v2);
   assert.equal(moved.lastReadAt, 50);
+  assert.equal(leavesGap(moved, 4500n), true, "a v1 carry-over leaves a gap");
   assert.equal(moved.cursor, null, "v2 re-reads the history");
   const rows = [
     { id: "0xa:0", kind: "devFee", at: 70 },
@@ -1119,9 +1122,30 @@ assert.equal(senderName(undefined), undefined);
 // (no cursor and no read time). A read time carried over from v1 comes with
 // no cursor, but isn't a first visit: its skipped rows may be unread.
 assert.equal(leavesGap({ cursor: null, lastReadAt: null }, 4500n), false);
-assert.equal(leavesGap({ cursor: null, lastReadAt: 50 }, 4500n), true);
+// The panel closed before the first scan finished: a read time, no cursor,
+// still a first visit
+assert.equal(leavesGap({ cursor: null, lastReadAt: 50 }, 4500n), false);
+assert.equal(
+  leavesGap({ cursor: null, lastReadAt: 50, fromV1: true }, 4500n),
+  true
+);
 assert.equal(leavesGap({ cursor: "100", lastReadAt: null }, 4500n), true);
 assert.equal(leavesGap({ cursor: "100", lastReadAt: 50 }, null), false);
 assert.equal(gapItem(4500n, 7).id, "gap:4500");
+assert.equal(gapItem(4500n, 7).at, 7);
+
+// Which rows get the sender's name: offers and cancels only. An accepted
+// profile still carries the sender's own name, so that row keeps the address.
+for (const [kind, named] of [
+  ["profileOffered", true],
+  ["profileOfferWithdrawn", true],
+  ["offerAccepted", false],
+  ["accepted", false],
+  ["received", false],
+  ["gap", false],
+  ["attested", false],
+]) {
+  assert.equal(isOfferRow(kind), named, kind);
+}
 
 console.log("notifications: all checks passed");

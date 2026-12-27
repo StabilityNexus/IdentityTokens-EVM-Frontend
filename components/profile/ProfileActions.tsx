@@ -16,7 +16,7 @@ interface ProfileActionsProps {
   displayName: string;
   /** Viewers can't attest their own profile. */
   isOwnProfile: boolean;
-  /** Whether the connected wallet already has an active attestation. */
+  /** Active attestation from the connected wallet: show Revoke, else Attest. */
   hasAttested: boolean;
   isRevoking?: boolean;
   onAttest: () => void;
@@ -45,9 +45,11 @@ export function ProfileActions({
       await navigator.clipboard.writeText(profileUrl);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+      return true;
     } catch {
       // Clipboard can be blocked by permissions — fail quietly rather than
       // interrupting with an alert.
+      return false;
     }
   };
 
@@ -62,12 +64,16 @@ export function ProfileActions({
       try {
         await navigator.share(shareData);
         return;
-      } catch {
-        // User dismissed the sheet, or sharing is unavailable — fall through.
+      } catch (error) {
+        // User dismissed the sheet — leave their clipboard alone.
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        // Sharing is unavailable — fall through to copying the link.
       }
     }
 
-    await copyUrl();
+    if (!(await copyUrl())) return;
     setShared(true);
     setTimeout(() => setShared(false), 2000);
   };
@@ -85,8 +91,18 @@ export function ProfileActions({
         </button>
       )}
 
-      {!isOwnProfile && (
-        <>
+      {!isOwnProfile &&
+        (hasAttested ? (
+          <button
+            type="button"
+            onClick={onRevoke}
+            disabled={isRevoking}
+            className="flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 font-utsaha text-sm text-red-400 transition-all hover:bg-red-500/20 active:scale-[0.98] disabled:opacity-50 sm:text-base"
+          >
+            <ShieldMinus size={16} />
+            {isRevoking ? "Revoking…" : "Revoke"}
+          </button>
+        ) : (
           <button
             type="button"
             onClick={onAttest}
@@ -95,20 +111,7 @@ export function ProfileActions({
             <ShieldCheck size={16} />
             Attest
           </button>
-
-          {hasAttested && (
-            <button
-              type="button"
-              onClick={onRevoke}
-              disabled={isRevoking}
-              className="flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 font-utsaha text-sm text-red-400 transition-all hover:bg-red-500/20 active:scale-[0.98] disabled:opacity-50 sm:text-base"
-            >
-              <ShieldMinus size={16} />
-              {isRevoking ? "Revoking…" : "Revoke"}
-            </button>
-          )}
-        </>
-      )}
+        ))}
 
       <button
         type="button"

@@ -108,7 +108,7 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         className={cn(
-          "motion-safe:animate-in motion-safe:zoom-in-95 relative w-full rounded-2xl p-6 shadow-2xl motion-safe:duration-200 md:p-8",
+          "motion-safe:animate-in motion-safe:zoom-in-95 relative max-h-full w-full overflow-y-auto rounded-2xl p-6 shadow-2xl motion-safe:duration-200 md:p-8",
           widthClassName
         )}
         style={{

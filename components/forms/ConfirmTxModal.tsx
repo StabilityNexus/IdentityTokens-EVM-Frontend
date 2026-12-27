@@ -13,6 +13,8 @@ interface ConfirmTxModalProps {
   /** Sends the transaction; its progress shows where the action was started */
   onConfirm: (donate: boolean) => void;
   onClose: () => void;
+  /** Extra detail shown under the description */
+  children?: React.ReactNode;
 }
 
 /** A confirm step for one-click actions, so they can carry the donation box. */
@@ -23,6 +25,7 @@ export function ConfirmTxModal({
   tone,
   onConfirm,
   onClose,
+  children,
 }: ConfirmTxModalProps) {
   const [donate, setDonate] = useState(true);
   const titleId = useId();
@@ -31,6 +34,8 @@ export function ConfirmTxModal({
     <Modal isOpen onClose={onClose} titleId={titleId} title={title}>
       <div className="flex flex-col gap-5">
         <p className="font-utsaha text-sm text-gray-400">{description}</p>
+
+        {children}
 
         <DonationCheckbox checked={donate} onChange={setDonate} />
 

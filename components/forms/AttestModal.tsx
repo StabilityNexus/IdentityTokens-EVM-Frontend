@@ -4,7 +4,7 @@ import React, { useState, useEffect, useId } from "react";
 import Link from "next/link";
 import { useAttestToken } from "@/hooks/useIdentityWrites";
 import { useIdentityGate } from "@/hooks/useIdentityGate";
-import { useTokenOwner } from "@/hooks/useIdentityReads";
+import { useTokenDetail, useTokenOwner } from "@/hooks/useIdentityReads";
 import { AttestModalProps, TxStatus } from "@/lib/types";
 import { formatTokenId } from "@/lib/tokenId";
 import { NO_EXPIRY_DURATION } from "@/lib/helpers";
@@ -39,6 +39,8 @@ export function AttestModal({
 
   const { address, rootId } = useIdentityGate();
   const { data: ownerAddress } = useTokenOwner(tokenId);
+  // The same cached read TokenClaim shows: no attesting an unseen claim.
+  const { data: token } = useTokenDetail(tokenId);
 
   const attestToken = useAttestToken();
 
@@ -259,6 +261,7 @@ export function AttestModal({
             !address ||
             isSelfToken ||
             hasNoRootIdentity ||
+            !token ||
             !!durationError
           }
           className="w-full rounded-lg bg-brand-green py-2.5 font-utsaha text-black transition-all hover:bg-brand-green/90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"

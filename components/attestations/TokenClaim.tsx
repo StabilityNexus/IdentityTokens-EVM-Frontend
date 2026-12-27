@@ -1,18 +1,25 @@
 "use client";
 
 import React from "react";
-import { hexToString } from "viem";
 import { useTokenDetail } from "@/hooks/useIdentityReads";
 import type { TokenTuple } from "@/hooks/useWalletTokenList";
+import { tokenClaimRows } from "@/lib/tokenClaim";
 
 /** What a token claims: the value and about text saved when it was minted. */
 export function TokenClaim({ tokenId }: { tokenId: bigint }) {
-  const { data, isError } = useTokenDetail(tokenId);
+  const { data, isError, refetch } = useTokenDetail(tokenId);
 
   if (!data) {
     return isError ? (
       <p className="font-utsaha text-sm text-red-300">
-        Couldn&rsquo;t load token details.
+        Couldn&rsquo;t load token details.{" "}
+        <button
+          type="button"
+          onClick={() => refetch()}
+          className="text-white underline underline-offset-2 hover:opacity-80"
+        >
+          Try again
+        </button>
       </p>
     ) : (
       <p className="font-utsaha text-sm text-gray-400">
@@ -23,21 +30,17 @@ export function TokenClaim({ tokenId }: { tokenId: bigint }) {
 
   const token = data as TokenTuple;
   // Anyone can mint any text, so both stay plain text and are never linked.
-  const rows = [
-    { label: "Value", text: hexToString(token[4]).trim() },
-    { label: "About", text: token[5].trim() },
-  ].filter((row) => row.text);
+  const rows = tokenClaimRows(token[4], token[5]);
 
   // Profile tokens have neither.
   if (rows.length === 0) return null;
 
   return (
     <dl
-      className="flex max-h-32 flex-col gap-2 overflow-y-auto rounded-xl border border-white/8 px-3.5 py-3 font-utsaha"
-      style={{
-        backgroundColor: "var(--color-modal-inner-bg)",
-        colorScheme: "dark",
-      }}
+      // Focusable so a keyboard can scroll it.
+      tabIndex={0}
+      aria-label="Token details"
+      className="flex max-h-32 flex-col gap-2 overflow-y-auto rounded-xl border border-white/8 bg-modal-inner-bg px-3.5 py-3 font-utsaha focus-visible:ring-2 focus-visible:ring-brand-blue focus-visible:outline-none"
     >
       {rows.map(({ label, text }) => (
         <div key={label}>

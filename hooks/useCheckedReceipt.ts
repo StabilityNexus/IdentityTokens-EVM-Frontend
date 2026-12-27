@@ -17,7 +17,9 @@ export function useCheckedReceipt({
   hash?: Hash;
   chainId?: number;
 }) {
-  // The original hash of a transaction replaced by a different one
+  // The original hash of a transaction replaced by a different one. Never
+  // reset: it is compared against the current `hash` below, so a stale value
+  // from an earlier send can't mark a later one as replaced.
   const [replacedHash, setReplacedHash] = useState<Hash>();
   const query = useWaitForTransactionReceipt({
     hash,

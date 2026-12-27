@@ -280,28 +280,27 @@ assert.match(
   );
 }
 
-// Error(string) and Panic decode too (viem knows them), but keep their own
-// reason rather than showing their name.
+// Solidity's built-in Error(string), as viem knows it
+const SOLIDITY_ERROR = {
+  type: "error",
+  name: "Error",
+  inputs: [{ type: "string", name: "message" }],
+};
+
+// Error(string) and Panic decode too (viem knows them), and show their reason
+// from the raw data, not their name, even when viem's own text is generic.
 {
   const reasonData = encodeErrorResult({
-    abi: [
-      {
-        type: "error",
-        name: "Error",
-        inputs: [{ type: "string", name: "message" }],
-      },
-    ],
+    abi: [SOLIDITY_ERROR],
     errorName: "Error",
     args: ["Ownable: caller is not the owner"],
   });
-  const reason =
-    "Execution reverted with reason: Ownable: caller is not the owner.";
   assert.equal(
     getContractErrorMessage({
-      shortMessage: reason,
+      shortMessage: "Execution reverted.",
       cause: { name: "RpcRequestError", data: reasonData },
     }),
-    reason
+    "Execution reverted with reason: Ownable: caller is not the owner."
   );
   const panicData = encodeErrorResult({
     abi: [
@@ -314,14 +313,75 @@ assert.match(
     errorName: "Panic",
     args: [0x11n],
   });
-  const panic =
-    "Execution reverted with reason: arithmetic underflow or overflow.";
   assert.equal(
     getContractErrorMessage({
-      shortMessage: panic,
+      shortMessage: "Execution reverted.",
       cause: { name: "RpcRequestError", data: panicData },
     }),
-    panic
+    "Execution reverted with reason: Arithmetic operation resulted in underflow or overflow."
+  );
+}
+
+// An unknown panic code still shows a reason; an Error(string) that is one
+// of our error names shows that string (it isn't the custom error); one that
+// says only "execution reverted" adds nothing; a reason ending in "!" gets no
+// extra period.
+{
+  const viaData = (data) =>
+    getContractErrorMessage({
+      shortMessage: "Execution reverted.",
+      cause: { name: "RpcRequestError", data },
+    });
+  const reasonOf = (message) =>
+    encodeErrorResult({
+      abi: [SOLIDITY_ERROR],
+      errorName: "Error",
+      args: [message],
+    });
+  const panicOf = (code) =>
+    encodeErrorResult({
+      abi: [
+        {
+          type: "error",
+          name: "Panic",
+          inputs: [{ type: "uint256", name: "reason" }],
+        },
+      ],
+      errorName: "Panic",
+      args: [code],
+    });
+  assert.equal(
+    viaData(panicOf(0x99n)),
+    "Execution reverted with reason: Panic code 0x99."
+  );
+  assert.equal(
+    viaData(panicOf(0x12n)),
+    "Execution reverted with reason: Division or modulo by zero (e.g. `5 / 0` or `23 % 0`)."
+  );
+  assert.equal(
+    viaData(reasonOf("NotAdmin")),
+    "Execution reverted with reason: NotAdmin."
+  );
+  assert.equal(viaData(reasonOf("execution reverted")), "Execution reverted.");
+  assert.equal(
+    viaData(reasonOf("Stop!")),
+    "Execution reverted with reason: Stop!"
+  );
+}
+
+// An Error(string) with an empty reason keeps viem's text, not "(Error)"
+{
+  const emptyReason = encodeErrorResult({
+    abi: [SOLIDITY_ERROR],
+    errorName: "Error",
+    args: [""],
+  });
+  assert.equal(
+    getContractErrorMessage({
+      shortMessage: "Execution reverted.",
+      cause: { name: "RpcRequestError", data: emptyReason },
+    }),
+    "Execution reverted."
   );
 }
 
@@ -350,13 +410,7 @@ assert.match(
 {
   const abi = [...IDENTITY_SYSTEM_ABI, ...PROFILE_SYSTEM_ABI];
   const data = encodeErrorResult({
-    abi: [
-      {
-        type: "error",
-        name: "Error",
-        inputs: [{ type: "string", name: "message" }],
-      },
-    ],
+    abi: [SOLIDITY_ERROR],
     errorName: "Error",
     args: ["Ownable: caller is not the owner"],
   });
@@ -369,9 +423,9 @@ assert.match(
     abi,
     functionName: "mintProfile",
   });
-  assert.match(
+  assert.equal(
     getContractErrorMessage(wrapped),
-    /Ownable: caller is not the owner/
+    "Execution reverted with reason: Ownable: caller is not the owner."
   );
   assert.match(
     getContractErrorMessage(

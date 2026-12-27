@@ -198,7 +198,7 @@ export function CreateTokenModal({
       >
         {/* Header, kept in view while a tall panel scrolls */}
         <div
-          className="sticky -top-4 z-10 -mx-6 -mt-6 mb-6 flex items-start justify-between gap-4 rounded-t-2xl px-6 pt-6 pb-2 md:-mx-8 md:-mt-8 md:px-8 md:pt-8"
+          className="sticky -top-4 z-10 -mx-6 -mt-6 mb-6 flex items-start justify-between gap-4 rounded-t-2xl border-b border-white/5 px-6 pt-6 pb-4 md:-mx-8 md:-mt-8 md:px-8 md:pt-8"
           style={{ backgroundColor: "var(--color-app-bg)" }}
         >
           <h2 className="font-utsaha text-2xl text-white">

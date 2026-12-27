@@ -304,7 +304,7 @@ export function CreateProfileModal({
 
   return (
     <div
-      className="animate-in fade-in fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm duration-200 sm:items-center"
+      className="animate-in fade-in fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm duration-200"
       onClick={dismiss}
       role="presentation"
     >

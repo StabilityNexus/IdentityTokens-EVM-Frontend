@@ -3,7 +3,10 @@
 // if any failed, and the failed ones are listed at the end.
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
+// The repo root, so npm finds these scripts from any folder
+const root = fileURLToPath(new URL("..", import.meta.url));
 const { scripts } = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url), "utf8")
 );
@@ -16,10 +19,24 @@ const failed = [];
 
 for (const name of names) {
   console.log(`\n> npm run ${name}`);
-  const { status, error } = spawnSync("npm", ["run", "--silent", name], {
-    stdio: "inherit",
-    shell: process.platform === "win32",
-  });
+  // An empty script would always pass, so it counts as a failure
+  if (!scripts[name].trim()) {
+    console.error(`${name} is empty`);
+    failed.push(name);
+    continue;
+  }
+  // Windows needs a shell for npm.cmd, and then one command string
+  const { status, error } =
+    process.platform === "win32"
+      ? spawnSync(`npm run --silent ${name}`, {
+          cwd: root,
+          stdio: "inherit",
+          shell: true,
+        })
+      : spawnSync("npm", ["run", "--silent", name], {
+          cwd: root,
+          stdio: "inherit",
+        });
   if (error) console.error(error.message);
   if (status !== 0) failed.push(name);
 }

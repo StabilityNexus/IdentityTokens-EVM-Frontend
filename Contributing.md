@@ -159,7 +159,7 @@ Build must succeed before PR.
 
 ---
 
-# 🧹 5️⃣ Linting & Formatting (MANDATORY)
+# 🧹 5️⃣ Linting, Formatting & Check Scripts (MANDATORY)
 
 Before committing:
 
@@ -293,6 +293,7 @@ PR must pass CI before review.
 - No assignment
 - Failing build
 - Lint errors
+- Failing check scripts
 - Poor code structure
 - Breaking wallet flows
 - No screenshots for UI changes

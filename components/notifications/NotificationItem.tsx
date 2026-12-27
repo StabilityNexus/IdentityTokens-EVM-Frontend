@@ -27,8 +27,7 @@ const ICONS: Record<NotificationKind, IconType> = {
   attested: FiCheckCircle,
   revoked: FiXCircle,
   received: FiDownload,
-  // Never listed (`isShown`); here only so the map covers every kind.
-  accepted: FiDownload,
+  accepted: FiDownload, // never listed (isShown)
   profileOffered: FiGift,
   profileOfferWithdrawn: FiSlash,
   offerAccepted: FiUserCheck,

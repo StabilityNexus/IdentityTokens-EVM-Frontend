@@ -225,12 +225,9 @@ export function useNotifications() {
     tokenIds.length > 0 ? tokenIds : undefined
   );
 
-  // Offer and withdrawal rows name the sender from the profile offered, in
-  // one multicall with its current owner: the name is used only while the
-  // profile is still the sender's (see `rowSenderName`). A burned profile
-  // reads back empty, and a failed read isn't retried; both leave the row on
-  // the sender's address. Accepted rows keep the recipient's address: the
-  // profile they took still carries the sender's name.
+  // Offer and withdrawal rows name the sender while the sender still holds
+  // the profile (rowSenderName). A failed read isn't retried; it keeps the
+  // address.
   const profileSystem = useProfileSystemAddress(chainId);
   const senderIds = useMemo(
     () => [

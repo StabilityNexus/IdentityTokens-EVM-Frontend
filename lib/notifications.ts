@@ -71,9 +71,8 @@ const lower = (value: unknown) => String(value).toLowerCase();
 /**
  * The notification a log makes for this wallet, without its time, or null.
  * The wallet's own actions never notify, except the global dev-fee notices,
- * which every viewer gets. Its own profile accept returns an `accepted` item,
- * which is never listed (see `isShown`). Attestations come from contract
- * state instead (see `fromAttestations`), so their logs return null.
+ * which every viewer gets. Attestations come from contract state instead (see
+ * `fromAttestations`), so their logs return null.
  */
 export function classify(
   log: ContractLog,
@@ -292,7 +291,7 @@ export async function scanLogs<T>(
   return { logs: chunks.reverse().flat(), skippedTo: null };
 }
 
-/** An offer or withdrawal row, which the offer-row rules govern. */
+/** An offer or withdrawal row. */
 export const isOfferRow = (kind: string) =>
   kind === "profileOffered" || kind === "profileOfferWithdrawn";
 
@@ -391,10 +390,8 @@ export function gapItem(skippedTo: bigint, at: number): AppNotification {
 }
 
 /**
- * Whether a scan that ran out of budget at `skippedTo` leaves a gap row. A
- * first visit leaves none, even if the panel was closed (setting a read time)
- * before its first scan finished. A read time carried over from v1 isn't a
- * first visit, though its cursor is still null.
+ * Whether a scan that ran out of budget at skippedTo leaves a gap row: not on
+ * a first visit, but yes after a v1 carry-over, whose cursor is still null.
  */
 export function leavesGap(
   state: Pick<NotificationState, "cursor" | "fromV1" | "v1Cursor">,
@@ -403,10 +400,8 @@ export function leavesGap(
   if (skippedTo === null) return false;
   if (state.cursor !== null) return true;
   if (!state.fromV1) return false;
-  // After a v1 carry-over, blocks up to v1's cursor were scanned by v1, whose
-  // rows carry over; only blocks past it are flagged. (v1 never read the
-  // transfer kinds, so a skipped one below v1's cursor isn't flagged; Home
-  // still lists open transfers.)
+  // Blocks up to v1's cursor were scanned by v1, whose rows carry over; only a
+  // gap past it is flagged (v1 didn't read transfers; Home lists open ones).
   return state.v1Cursor == null || skippedTo > BigInt(state.v1Cursor);
 }
 
@@ -415,22 +410,16 @@ export function leavesGap(
  * token.
  */
 export function isShown(item: AppNotification): boolean {
-  // A kind this build doesn't know (written by a newer build to an older
-  // storage key) is skipped rather than rendered without an icon.
+  // A kind this build doesn't know (a newer build's row) is skipped rather
+  // than rendered without an icon.
   return item.kind !== "accepted" && KNOWN_KINDS.has(item.kind);
 }
 
 /**
  * Which reads a scan's logs make stale: the wallet's when a log touches it,
- * and profile reads (hasProfile, pendingProfileTransfer, the offers) when
- * such a log also moves a profile. On the first scan too: the wallet's reads
- * load just before it, but a transfer mined between those reads and the
- * scan's head would otherwise leave them stale until something else refreshes
- * them. The first scan runs once per device and wallet (or per tab when
- * storage is blocked), so this is one extra refresh, not one read: the
- * wallet's tokens, root identity and attestations and the attester lists,
- * and, when a profile moved, every contract read and the incoming offers
- * (`useRefreshProfileState`).
+ * and profile reads (hasProfile, pendingProfileTransfer, the offers) when it
+ * also moves a profile. The first scan counts too: a transfer can land
+ * between the wallet's reads and the scan's head.
  */
 export function staleReads(
   logs: readonly ContractLog[],
@@ -445,9 +434,9 @@ export function staleReads(
 
 /**
  * The bell's rows: log and attestation rows merged newest first, without the
- * kinds that aren't listed (see `isShown`). An offer row from before a gap is
- * left out too: its cancel may be in the skipped blocks (Home still lists the
- * offers that are open).
+ * kinds that aren't listed (see `isShown`). A profileOffered row at or before
+ * the newest gap is left out too: its cancel may be in the skipped blocks
+ * (Home still lists open offers).
  */
 export function bellItems(
   ...lists: (readonly AppNotification[])[]
@@ -494,11 +483,9 @@ const logIndexOf = (item: AppNotification) =>
   Number(item.id.slice(item.id.lastIndexOf(":") + 1));
 
 /**
- * By time, then (for log items in the same second) by block and log index, so
- * of two events in one block the later one is on top, such as a cancel and a
- * new offer sent one after the other. Items without a block (gap markers,
- * attestations) go after log items of the same second, and the id settles any
- * remaining tie, so the order is total.
+ * By time, then block and log index, so of two events in one block the later
+ * is on top. Blockless items (gaps, attestations) go after log items of the
+ * same second; the id breaks any remaining tie.
  */
 function newestFirst(a: AppNotification, b: AppNotification): number {
   if (a.at !== b.at) return b.at - a.at;
@@ -528,7 +515,6 @@ export function describe(item: AppNotification): string {
       return `${who} revoked their attestation on ${token}`;
     case "received":
       return `You received ${token} from ${who}`;
-    // Never listed (`isShown`); here only so the switch covers every kind.
     case "accepted":
       return `You accepted ${token} from ${who}`;
     case "profileOffered":
@@ -561,13 +547,8 @@ export const MAX_STORED = 100;
 
 /**
  * The newest MAX_STORED of `entries` (newest first), plus each token's newest
- * `received`/`accepted` item beyond them, for up to MAX_STORED more tokens.
- * `fromAttestations` needs that item to date the wallet's hold of the token,
- * so a run of newer rows, such as offers and withdrawals another wallet
- * sends, must not push it out. The second bound keeps storage, rows and
- * timestamp reads finite however many tokens are pushed to the wallet. A
- * wallet with more received tokens than that loses the oldest ones' dating
- * rows, so their attestations from before it held them can show in the bell.
+ * received/accepted row beyond them, for up to MAX_STORED more tokens:
+ * fromAttestations dates the wallet's hold by it.
  */
 export function capStored<T>(
   entries: readonly T[],
@@ -596,18 +577,15 @@ export function capStored<T>(
   return kept;
 }
 
-/** Offer and withdrawal rows kept at most, so they take at most 20 of the 100 rows. */
+/** Offer and withdrawal rows kept at most. */
 export const OFFER_ROWS = 20;
 
 /**
- * `entries` (newest first) with only the newest offer or withdrawal row per
- * token, and at most OFFER_ROWS of them. A newer received or accepted row
- * settles its token: the offer is done, so its older offer and withdrawal
- * rows go too (an offer made after it still shows). Other wallets can offer profiles to
- * this one at will, so without this they could push its flag and other rows
- * out of the capped history. Offering a profile again to the same wallet emits
- * ProfileTransferCancelled and then ProfileTransferOffered in one transaction:
- * the offer is the newer row, so the open offer doesn't read as withdrawn.
+ * `entries` (newest first) with the newest offer or withdrawal row per token,
+ * at most OFFER_ROWS, so other wallets can't push older rows out of the cap.
+ * A newer received/accepted row settles its token. A re-offer emits
+ * ProfileTransferCancelled then ProfileTransferOffered in one transaction, so
+ * the offer is the newer row.
  */
 export function limitOfferRows<T>(
   entries: readonly T[],
@@ -756,10 +734,8 @@ export function loadState(key: string): NotificationState {
         : mergeState(remembered, stored)
       : (stored ?? remembered);
   if (state?.cursor) return state;
-  // No scan has saved a cursor yet. The v1 key is never removed, so it marks
-  // a carry-over even after a read-only save (the panel closed before the
-  // first scan); a fresh visitor has none. Its rows carry over (re-read logs
-  // replace them by id), and its cursor bounds the gap row (`leavesGap`).
+  // No cursor yet: the v1 key (never removed) marks a carry-over, even after a
+  // read-only save; its cursor bounds the gap row (leavesGap).
   const old = v1Key(key);
   const v1 = old ? parseState(readKey(old)) : null;
   if (!v1 || v1.lastReadAt === null) return state ?? EMPTY_STATE;

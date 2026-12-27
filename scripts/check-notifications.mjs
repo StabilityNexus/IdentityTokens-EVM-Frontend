@@ -270,7 +270,7 @@ for (const order of [
   );
 }
 
-// A kind this build doesn't know (from another build's storage) is skipped.
+// A kind this build doesn't know (a newer build's row) is skipped.
 assert.equal(isShown({ id: "u", kind: "someFutureKind", at: 0 }), false);
 // Profile offers and moves refresh profile reads; other tokens' moves and
 // flags don't.
@@ -1179,8 +1179,7 @@ assert.equal(
 assert.equal(rowSenderName({ name: "Bob" }, BOB, ALICE), undefined);
 assert.equal(rowSenderName({ name: "Alice" }, undefined, ALICE), undefined);
 
-// The senders multicall reads getProfile then ownerOf for each token: token
-// i's are at 2i and 2i + 1, and a failed read leaves its field undefined.
+// A failed read in the senders multicall leaves its field undefined.
 {
   const reads = [
     { status: "success", result: { name: "Alice", username: "alice" } },
@@ -1199,10 +1198,8 @@ assert.equal(rowSenderName({ name: "Alice" }, undefined, ALICE), undefined);
   assert.equal(sendersByToken(["7"], undefined).get("7").owner, undefined);
 }
 
-// A scan that runs out of budget leaves a gap row, except on a first visit
-// (no cursor, and not carried over from v1). A read time carried over from
-// v1 comes with no cursor, but isn't a first visit: its skipped rows may be
-// unread.
+// Gap rows: none on a first visit; yes with a saved cursor or after a v1
+// carry-over.
 assert.equal(leavesGap({ cursor: null }, 4500n), false);
 assert.equal(leavesGap({ cursor: null, fromV1: true }, 4500n), true);
 assert.equal(leavesGap({ cursor: "100" }, 4500n), true);
@@ -1227,7 +1224,7 @@ for (const [kind, named] of [
 // A first visit whose panel closed before the first scan: that read time
 // isn't kept, so the scan's baseline counts the history as read instead of
 // all of it reading as unread. After a scan has saved a cursor, closing the
-// panel saves its read time as before.
+// panel saves its read time.
 {
   const firstStore = new Map();
   globalThis.window = {
@@ -1329,7 +1326,7 @@ for (const [kind, named] of [
     rows.filter((r) => r.kind === "profileOffered").map((r) => r.block),
     ["4501"]
   );
-  // Only offer rows are left out behind a gap; a cancel row stays
+  // Only profileOffered rows are left out behind a gap; a withdrawal stays
   const cancelAt3000 = {
     ...offerAt(3000),
     id: "0xc:0",

@@ -1287,6 +1287,31 @@ for (const [kind, named] of [
   );
   assert.deepEqual(loadState(unread).items, []);
   assert.equal(loadState(unread).fromV1, undefined);
+  // A first-visit v2 state (no cursor, no read time) that a v1 tab writes to
+  // afterwards still takes v1's read time, and then a read time is kept
+  const late = storageKey(6, ALICE, ME);
+  saveState(late, { lastReadAt: 10 });
+  assert.equal(loadState(late).lastReadAt, null);
+  firstStore.set(
+    late.replace(":v2:", ":v1:"),
+    JSON.stringify({
+      cursor: "5000",
+      lastReadAt: 50,
+      items: [
+        { id: "0xr:1", kind: "received", tokenId: "7", actor: BOB, at: 40 },
+      ],
+    })
+  );
+  assert.equal(loadState(late).lastReadAt, 50, "v1's read time carries over");
+  assert.deepEqual(
+    loadState(late).items.map((i) => i.id),
+    ["0xr:1"]
+  );
+  assert.equal(
+    saveState(late, { lastReadAt: 60 }).lastReadAt,
+    60,
+    "no longer a first visit"
+  );
   assert.equal(upgraded.lastReadAt, 50);
   assert.equal(leavesGap(upgraded, 4500n), false, "within v1's range");
   assert.equal(leavesGap(upgraded, 5000n), false, "up to v1's cursor");

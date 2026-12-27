@@ -744,6 +744,7 @@ export function loadState(key: string): NotificationState {
       // Not v1's gap rows: the first v2 scan reads that range again, and an
       // old gap would hide the transfer rows it finds there.
       items: v1.items.filter((item) => item.kind !== "gap"),
+      lastReadAt: v1.lastReadAt,
     }),
     fromV1: true,
     v1Cursor: v1.cursor,

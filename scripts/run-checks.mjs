@@ -1,6 +1,5 @@
-// Runs every `check:*` script in package.json (`npm run check`), so CI picks
-// up a new one without a workflow change. All of them run; the exit code is 1
-// if any failed, and the failed ones are listed at the end.
+// Runs every check:* script in package.json (npm run check), so CI picks up a
+// new one without a workflow change.
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

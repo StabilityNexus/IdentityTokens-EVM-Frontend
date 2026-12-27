@@ -12,8 +12,8 @@ import {
   mergeItems,
   saveState,
   scanLogs,
+  staleReads,
   storageKey,
-  touchesWallet,
   unreadCount,
   type AppNotification,
   type ContractLog,
@@ -21,6 +21,7 @@ import {
   type WalletContext,
 } from "@/lib/notifications";
 import { useMultipleTokenDetails } from "./useIdentityReads";
+import { useRefreshProfileState } from "./useProfileOffers";
 import { useNotificationContext } from "./useNotificationContext";
 import { useTokenAttesters } from "./useTokenAttesters";
 import { useIdentitySystemAddress } from "./useSystemAddresses";
@@ -80,7 +81,8 @@ async function blockTimes(
 /**
  * Scans the blocks since the stored cursor, saves the notifications found and
  * returns the new state. Calls `onWalletChange` when a log shows the wallet's
- * reads are stale.
+ * reads are stale, and `onProfileChange` when such a log also changes a
+ * profile (`movesProfile`); see `staleReads`.
  */
 async function scanNotifications(
   client: Client,
@@ -88,7 +90,8 @@ async function scanNotifications(
   key: string,
   deployBlock: bigint,
   context: WalletContext,
-  onWalletChange: () => void
+  onWalletChange: () => void,
+  onProfileChange: () => void
 ): Promise<NotificationState> {
   const state = loadState(key);
   const isFirstScan = state.cursor === null;
@@ -102,10 +105,9 @@ async function scanNotifications(
     latest,
     { range: START_RANGE, budget: REQUEST_BUDGET }
   );
-  // The wallet's reads loaded just before the first scan, so they're current.
-  if (!isFirstScan && logs.some((log) => touchesWallet(log, context))) {
-    onWalletChange();
-  }
+  const stale = staleReads(logs, context, isFirstScan);
+  if (stale.wallet) onWalletChange();
+  if (stale.profile) onProfileChange();
 
   // Only the newest MAX_STORED are kept, so only those need a timestamp.
   const found = logs
@@ -147,6 +149,7 @@ export function useNotifications() {
   const client = usePublicClient();
   const queryClient = useQueryClient();
   const wallet = useNotificationContext(address);
+  const refreshProfileState = useRefreshProfileState();
   const attesters = useTokenAttesters(wallet.walletTokenIds, {
     includeProfile: true,
   });
@@ -181,7 +184,11 @@ export function useNotifications() {
         key,
         deployBlock,
         wallet.context,
-        wallet.refresh
+        wallet.refresh,
+        // An offer, cancel, burn or accept, by this wallet in another tab or by
+        // another wallet, changes pendingProfileTransfer and the offers list,
+        // and an accept hasProfile.
+        refreshProfileState
       );
     },
   });

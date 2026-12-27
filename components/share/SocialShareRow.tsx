@@ -94,7 +94,7 @@ interface SocialShareRowProps {
 /** A horizontal row of networks, each opening a prefilled post. */
 export function SocialShareRow({ content, onSelect }: SocialShareRowProps) {
   return (
-    <ul className="no-scrollbar -mx-6 flex gap-2 overflow-x-auto px-6 pb-1 sm:justify-between md:-mx-8 md:px-8">
+    <ul className="no-scrollbar -mx-6 flex gap-2 overflow-x-auto px-6 py-1 sm:justify-between md:-mx-8 md:px-8">
       {SHARE_TARGETS.map((target) => {
         const Icon = target.icon;
         return (

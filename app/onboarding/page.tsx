@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useConnectModal } from "@/hooks/useConnectModal";
 import { RegistrationModal } from "@/components/onboarding/RegistrationModal";
+import { IncomingOffersNotice } from "@/components/dashboard/IncomingProfileOffers";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
 import { getContractErrorMessage } from "@/lib/errors";
 import { markTourPending, recordTermsAcceptance } from "@/lib/onboarding";
@@ -101,11 +102,14 @@ export default function OnboardingPage() {
           </p>
         </div>
       ) : (
-        <RegistrationModal
-          onSubmitted={() => {
-            didSubmit.current = true;
-          }}
-        />
+        <>
+          <IncomingOffersNotice address={address} />
+          <RegistrationModal
+            onSubmitted={() => {
+              didSubmit.current = true;
+            }}
+          />
+        </>
       )}
 
       <Link

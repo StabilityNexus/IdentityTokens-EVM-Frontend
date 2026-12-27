@@ -42,8 +42,13 @@ export default function ProfilePage() {
       ? parsedTokenId
       : undefined;
 
-  const { data: resolvedTokenId, isLoading: isResolvingUsername } =
-    useResolveUsername(username);
+  const {
+    data: resolvedTokenId,
+    isLoading: isResolvingUsername,
+    isError: isUsernameError,
+    isPaused: isUsernamePaused,
+    refetch: refetchUsername,
+  } = useResolveUsername(username);
 
   const profileTokenId =
     idTokenId ??
@@ -52,6 +57,8 @@ export default function ProfilePage() {
   const {
     data: profileData,
     isLoading: isProfileLoading,
+    isError: isProfileError,
+    isPaused: isProfilePaused,
     refetch: refetchProfile,
   } = useProfile(profileTokenId);
   const {
@@ -131,6 +138,39 @@ export default function ProfilePage() {
           <p className="mt-2 font-utsaha text-sm text-profile-muted">
             Please provide a username or profile id (pf-…) in the URL.
           </p>
+        </div>
+      </div>
+    );
+  }
+
+  // Cached data wins: a failed background refetch must not replace the page.
+  const usernameReadFailed =
+    resolvedTokenId === undefined && (isUsernameError || isUsernamePaused);
+  const profileReadFailed =
+    profileData === undefined && (isProfileError || isProfilePaused);
+
+  if (usernameReadFailed || profileReadFailed) {
+    return (
+      <div className="flex min-h-[calc(100vh-72px)] items-center justify-center px-4">
+        <div className="max-w-sm text-center">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-profile-border bg-profile-surface">
+            <UserX size={24} className="text-profile-muted" />
+          </div>
+          <h1 className="font-utsaha text-2xl text-white">
+            Couldn&apos;t load profile
+          </h1>
+          <p className="mt-2 font-utsaha text-sm text-profile-muted">
+            Check your connection and try again.
+          </p>
+          <button
+            type="button"
+            onClick={() =>
+              usernameReadFailed ? refetchUsername() : refetchProfile()
+            }
+            className="mt-4 font-utsaha text-sm text-brand-green hover:underline"
+          >
+            Retry
+          </button>
         </div>
       </div>
     );

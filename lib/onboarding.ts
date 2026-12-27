@@ -1,7 +1,7 @@
 import { readKey, removeKey, writeKey } from "./storage";
 
 /** Bump when the terms text changes so previous acceptances are re-asked. */
-export const TERMS_VERSION = "2.0";
+export const TERMS_VERSION = "2.1";
 
 /** Bump alongside the tour steps to re-run the tour for returning users. */
 export const TOUR_VERSION = "1";

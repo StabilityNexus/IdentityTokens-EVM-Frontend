@@ -13,7 +13,7 @@
 <div align="center">
 
 [![Static Badge](https://img.shields.io/badge/Stability_Nexus-/DIT-228B22?style=for-the-badge&labelColor=FFC517)](https://identity-tokens-evm-frontend.vercel.app/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=for-the-badge)](https://www.gnu.org/licenses/gpl-3.0)
 
 <!-- Correct deployed url to be added -->
 
@@ -77,12 +77,12 @@ Decentralized Identity Tokens let anyone create and own a digital identity on th
 
 ## 📜 Deployed Smart Contracts
 
-The official smart contracts for Decentralized Identity Tokens are deployed on **Ethereum Sepolia (v0.0.6)**:
+The official smart contracts for Decentralized Identity Tokens are deployed on **Ethereum Sepolia (v0.0.7)**:
 
 | Contract           | Address                                      | Explorer Link                                                                                        |
 | :----------------- | :------------------------------------------- | :--------------------------------------------------------------------------------------------------- |
-| **IdentitySystem** | `0x15253A56CD3EbC2893914C2139094dc92a42c016` | [View on Etherscan](https://sepolia.etherscan.io/address/0x15253A56CD3EbC2893914C2139094dc92a42c016) |
-| **ProfileSystem**  | `0x17dc6AA09432d61ca630b523DAF01fB2b98Bd58D` | [View on Etherscan](https://sepolia.etherscan.io/address/0x17dc6AA09432d61ca630b523DAF01fB2b98Bd58D) |
+| **IdentitySystem** | `0x8C1940e044B4e2f63E36B1c1312DdeE3Af9e5b8b` | [View on Etherscan](https://sepolia.etherscan.io/address/0x8C1940e044B4e2f63E36B1c1312DdeE3Af9e5b8b) |
+| **ProfileSystem**  | `0xD09656B0E65dcf9Eb58d802c3A731Ae5008AE63F` | [View on Etherscan](https://sepolia.etherscan.io/address/0xD09656B0E65dcf9Eb58d802c3A731Ae5008AE63F) |
 
 ---
 
@@ -266,7 +266,7 @@ Thank you for considering contributing to this project! Contributions are highly
 
 ## 📍 License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the GNU General Public License v3.0 - see the [LICENSE.md](LICENSE.md) file for details.
 
 ---
 

@@ -2,6 +2,7 @@
   "name": "dit",
   "version": "0.1.0",
   "private": true,
+  "license": "GPL-3.0",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -19,6 +20,7 @@
     "check:contracts": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON node_modules/jiti/lib/jiti-cli.mjs scripts/check-contract-addresses.mjs",
     "check:validation": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON node_modules/jiti/lib/jiti-cli.mjs scripts/check-validation.mjs",
     "check:date": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON node_modules/jiti/lib/jiti-cli.mjs scripts/check-date.mjs",
+    "check:offers": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON node_modules/jiti/lib/jiti-cli.mjs scripts/check-profile-offers.mjs",
     "prepare": "husky"
   },
   "lint-staged": {

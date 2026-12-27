@@ -299,9 +299,8 @@ export const isOfferRow = (kind: string) =>
 const isHoldRow = (kind: string) => kind === "received" || kind === "accepted";
 
 /**
- * The sender's name on an offer or withdrawal row, from the profile offered
- * (still the sender's own until it is accepted): its name, else @username.
- * Undefined leaves the row on the sender's short address.
+ * A profile's display name: its name, else @username. Undefined leaves the
+ * row on the sender's short address.
  */
 export function senderName(
   profile: { name?: string; username?: string } | null | undefined
@@ -309,6 +308,52 @@ export function senderName(
   const name = profile?.name?.trim();
   if (name) return name;
   return profile?.username ? `@${profile.username}` : undefined;
+}
+
+/**
+ * The sender's name for a row, while the profile offered is still the
+ * sender's: its current `owner` is the row's `actor`. Once it has moved on,
+ * its name may be another wallet's, so the row keeps the address.
+ */
+export function rowSenderName(
+  profile: ProfileName | null | undefined,
+  owner: string | undefined,
+  actor: string | undefined
+): string | undefined {
+  if (!owner || !actor || owner.toLowerCase() !== actor.toLowerCase()) {
+    return undefined;
+  }
+  return senderName(profile);
+}
+
+type ProfileName = { name?: string; username?: string };
+type Read = { status: "success" | "failure"; result?: unknown };
+
+/**
+ * Each token's profile and current owner, from the senders multicall, which
+ * reads getProfile and then ownerOf for each token in `ids` (so token i's are
+ * at 2i and 2i + 1). A failed read leaves its field undefined.
+ */
+export function sendersByToken(
+  ids: readonly string[],
+  reads: readonly Read[] | undefined
+): Map<string, { profile?: ProfileName; owner?: string }> {
+  return new Map(
+    ids.map((id, i) => {
+      const profile = reads?.[2 * i];
+      const owner = reads?.[2 * i + 1];
+      return [
+        id,
+        {
+          profile:
+            profile?.status === "success"
+              ? (profile.result as ProfileName)
+              : undefined,
+          owner: owner?.status === "success" ? String(owner.result) : undefined,
+        },
+      ];
+    })
+  );
 }
 
 /** The row left where a catch-up scan's skipped blocks end. */
@@ -568,8 +613,8 @@ export interface NotificationState {
   lastReadAt: number | null;
   items: AppNotification[];
   /**
-   * Set only on the state loaded in place of a v1 key, never stored: its read
-   * time carried over, so its first scan isn't a first visit.
+   * Set by loadState, never stored: no scan has saved a cursor here yet and
+   * the v1 key has a read time, so its first scan isn't a first visit.
    */
   fromV1?: boolean;
 }
@@ -657,26 +702,30 @@ const v1Key = (key: string) =>
  * What storage and this tab's memory hold for `key`, merged. With nothing
  * under a v2 key yet, the v1 key's read time carries over, so moving to v2
  * keeps unread rows unread (the first v2 scan re-reads the history). The v1
- * key stays, for a tab or build still on it, and isn't read once v2 exists.
+ * key stays, for a tab or build still on it, and is read only until a v2
+ * scan saves a cursor.
  */
 export function loadState(key: string): NotificationState {
   const stored = parseState(readKey(key));
   const remembered = parseState(memoryStates.get(key));
-  if (!stored && !remembered) {
-    const old = v1Key(key);
-    const lastReadAt = old
-      ? (parseState(readKey(old))?.lastReadAt ?? null)
-      : null;
-    return lastReadAt === null
-      ? EMPTY_STATE
-      : { ...EMPTY_STATE, lastReadAt, fromV1: true };
-  }
-  if (!stored || !remembered) return stored ?? remembered ?? EMPTY_STATE;
-  // Into whichever scanned further, so its offer rows decide (memory is
-  // ahead when writes fail).
-  return maxBlock(stored.cursor, remembered.cursor) === stored.cursor
-    ? mergeState(stored, remembered)
-    : mergeState(remembered, stored);
+  const state =
+    stored && remembered
+      ? // Into whichever scanned further, so its offer rows decide (memory is
+        // ahead when writes fail).
+        maxBlock(stored.cursor, remembered.cursor) === stored.cursor
+        ? mergeState(stored, remembered)
+        : mergeState(remembered, stored)
+      : (stored ?? remembered);
+  if (state?.cursor) return state;
+  // No scan has saved a cursor yet. The v1 key is never removed, so its read
+  // time marks a carry-over even after a read-only save (the panel closed
+  // before the first scan); a fresh visitor has none.
+  const old = v1Key(key);
+  const v1ReadAt = old ? (parseState(readKey(old))?.lastReadAt ?? null) : null;
+  if (v1ReadAt === null) return state ?? EMPTY_STATE;
+  return state
+    ? { ...state, fromV1: true }
+    : { ...EMPTY_STATE, lastReadAt: v1ReadAt, fromV1: true };
 }
 
 /** Merges `next` into what's stored, so two open tabs don't undo each other. */

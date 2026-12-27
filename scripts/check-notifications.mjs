@@ -17,9 +17,11 @@ import {
   OFFER_ROWS,
   mergeItems,
   movesProfile,
+  rowSenderName,
   saveState,
   scanLogs,
   senderName,
+  sendersByToken,
   staleReads,
   storageKey,
   touchesWallet,
@@ -852,6 +854,24 @@ assert.deepEqual(
   const moved = loadState(v2);
   assert.equal(moved.lastReadAt, 50);
   assert.equal(leavesGap(moved, 4500n), true, "a v1 carry-over leaves a gap");
+  // A v1 user who closes the panel before the first v2 scan: that read-only
+  // save has no cursor, and the v1 key still marks the carry-over
+  const early = storageKey(2, ALICE, ME);
+  gapStore.set(
+    early.replace(":v2:", ":v1:"),
+    JSON.stringify({ cursor: "900", lastReadAt: 40, items: [] })
+  );
+  saveState(early, { lastReadAt: 60 });
+  assert.equal(loadState(early).lastReadAt, 60);
+  assert.equal(
+    leavesGap(loadState(early), 4500n),
+    true,
+    "closed early: still a carry-over"
+  );
+  // Once a scan saves a cursor, the mark is gone (and the cursor decides)
+  saveState(early, { cursor: "1000" });
+  assert.equal(loadState(early).fromV1, undefined);
+
   // A first visit with no v1 key leaves none, even after the panel closed
   // before its first scan finished
   const fresh = storageKey(1, BOB, ME);
@@ -1134,6 +1154,43 @@ assert.equal(senderName(undefined), undefined);
     at: 1,
   });
   assert.match(fallback, /^Profile Transfer by 0x0000…00bb: /);
+}
+
+// A row names the sender only while the profile is still the sender's; once
+// it has moved on (and maybe been renamed), the row keeps the address.
+assert.equal(
+  rowSenderName({ name: "Alice", username: "alice" }, ALICE, ALICE),
+  "Alice"
+);
+assert.equal(
+  rowSenderName(
+    { name: "Alice" },
+    ALICE.toUpperCase().replace("0X", "0x"),
+    ALICE
+  ),
+  "Alice"
+);
+assert.equal(rowSenderName({ name: "Bob" }, BOB, ALICE), undefined);
+assert.equal(rowSenderName({ name: "Alice" }, undefined, ALICE), undefined);
+
+// The senders multicall reads getProfile then ownerOf for each token: token
+// i's are at 2i and 2i + 1, and a failed read leaves its field undefined.
+{
+  const reads = [
+    { status: "success", result: { name: "Alice", username: "alice" } },
+    { status: "success", result: ALICE },
+    { status: "failure", error: new Error("burned") },
+    { status: "failure", error: new Error("burned") },
+  ];
+  const byToken = sendersByToken(["7", "8"], reads);
+  assert.deepEqual(byToken.get("7"), {
+    profile: { name: "Alice", username: "alice" },
+    owner: ALICE,
+  });
+  assert.deepEqual(byToken.get("8"), { profile: undefined, owner: undefined });
+  const seven = byToken.get("7");
+  assert.equal(rowSenderName(seven.profile, seven.owner, ALICE), "Alice");
+  assert.equal(sendersByToken(["7"], undefined).get("7").owner, undefined);
 }
 
 // A scan that runs out of budget leaves a gap row, except on a first visit

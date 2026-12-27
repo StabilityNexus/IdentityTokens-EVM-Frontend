@@ -24,7 +24,8 @@ import {
   loadState,
   saveState,
   scanLogs,
-  senderName,
+  rowSenderName,
+  sendersByToken,
   staleReads,
   storageKey,
   unreadCount,
@@ -228,10 +229,11 @@ export function useNotifications() {
   );
 
   // Offer and withdrawal rows name the sender from the profile offered, in
-  // one multicall. A burned profile reads back empty, and a failed read isn't
-  // retried; both leave the row on the sender's address. Accepted rows keep
-  // the recipient's address: the profile they took still carries the
-  // sender's name.
+  // one multicall with its current owner: the name is used only while the
+  // profile is still the sender's (see `rowSenderName`). A burned profile
+  // reads back empty, and a failed read isn't retried; both leave the row on
+  // the sender's address. Accepted rows keep the recipient's address: the
+  // profile they took still carries the sender's name.
   const profileSystem = useProfileSystemAddress(chainId);
   const senderIds = useMemo(
     () => [
@@ -245,16 +247,29 @@ export function useNotifications() {
   );
   const senders = useReadContracts({
     allowFailure: true,
-    contracts: profileSystem
-      ? senderIds.map((id) => ({
-          address: profileSystem,
-          abi: PROFILE_SYSTEM_ABI,
-          functionName: "getProfile" as const,
-          args: [BigInt(id)] as const,
-          chainId,
-        }))
-      : [],
-    query: { enabled: !!profileSystem && senderIds.length > 0, retry: false },
+    contracts:
+      profileSystem && identity
+        ? senderIds.flatMap((id) => [
+            {
+              address: profileSystem,
+              abi: PROFILE_SYSTEM_ABI,
+              functionName: "getProfile" as const,
+              args: [BigInt(id)] as const,
+              chainId,
+            },
+            {
+              address: identity,
+              abi: IDENTITY_SYSTEM_ABI,
+              functionName: "ownerOf" as const,
+              args: [BigInt(id)] as const,
+              chainId,
+            },
+          ])
+        : [],
+    query: {
+      enabled: !!profileSystem && !!identity && senderIds.length > 0,
+      retry: false,
+    },
   });
 
   const items = useMemo<AppNotification[]>(() => {
@@ -266,26 +281,18 @@ export function useNotifications() {
         return [id.toString(), name];
       })
     );
-    const sendersById = new Map(
-      senderIds.map((id, i) => {
-        const read = senders.data?.[i];
-        return [
-          id,
-          read?.status === "success" ? senderName(read.result) : undefined,
-        ];
-      })
-    );
-    const logItems = (scan.data?.items ?? []).map((item) =>
-      item.tokenId
-        ? {
-            ...item,
-            tokenName: names.get(item.tokenId) || undefined,
-            ...(isOfferRow(item.kind) && {
-              actorName: sendersById.get(item.tokenId),
-            }),
-          }
-        : item
-    );
+    const sendersById = sendersByToken(senderIds, senders.data);
+    const logItems = (scan.data?.items ?? []).map((item) => {
+      if (!item.tokenId) return item;
+      const sender = sendersById.get(item.tokenId);
+      return {
+        ...item,
+        tokenName: names.get(item.tokenId) || undefined,
+        ...(isOfferRow(item.kind) && {
+          actorName: rowSenderName(sender?.profile, sender?.owner, item.actor),
+        }),
+      };
+    });
     return bellItems(logItems, fromAttestations(attesters.attesters, logItems));
   }, [
     scan.data?.items,

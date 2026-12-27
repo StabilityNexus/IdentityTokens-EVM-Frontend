@@ -1,6 +1,11 @@
 // Self-check for lib/validation.ts — run with `npm run check:validation`.
 import assert from "node:assert/strict";
-import { validateEns } from "../lib/validation.ts";
+import {
+  validateDiscord,
+  validateEns,
+  validateGithub,
+  validateX,
+} from "../lib/validation.ts";
 
 // Subnames, emoji and DNS names are all valid ENS names.
 for (const name of [
@@ -23,5 +28,19 @@ assert.deepEqual(validateEns("Vitalik.eth"), {
   message: "ENS uses this form.",
   suggestion: "vitalik.eth",
 });
+
+// A pasted profile link can't be saved, only the handle it suggests.
+for (const [validate, link] of [
+  [validateGithub, "https://github.com/alice"],
+  [validateGithub, "github.com/alice"],
+  [validateX, "https://x.com/alice"],
+  [validateX, "twitter.com/alice"],
+  [validateDiscord, "discord.com/users/alice"],
+]) {
+  const { status, suggestion } = validate(link);
+  assert.equal(status, "invalid", link);
+  assert.equal(suggestion, "alice", link);
+  assert.equal(validate(suggestion).status, "valid", link);
+}
 
 console.log("validation: all checks passed");

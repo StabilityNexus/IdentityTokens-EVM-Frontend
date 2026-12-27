@@ -2,16 +2,27 @@
 
 import { useCallback, useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAccount, useConfig, usePublicClient } from "wagmi";
+import {
+  useAccount,
+  useConfig,
+  usePublicClient,
+  useReadContracts,
+} from "wagmi";
 import { DEPLOY_BLOCKS, IDENTITY_SYSTEM_ABI } from "@/lib/contracts";
 import {
+  bellItems,
   classify,
   fromAttestations,
+  gapItem,
+  isOfferRow,
+  keepNewest,
+  leavesGap,
   loadState,
-  MAX_STORED,
-  mergeItems,
   saveState,
   scanLogs,
+  rowSenderName,
+  senderContracts,
+  sendersByToken,
   staleReads,
   storageKey,
   unreadCount,
@@ -24,7 +35,10 @@ import { useMultipleTokenDetails } from "./useIdentityReads";
 import { useRefreshProfileState } from "./useProfileOffers";
 import { useNotificationContext } from "./useNotificationContext";
 import { useTokenAttesters } from "./useTokenAttesters";
-import { useIdentitySystemAddress } from "./useSystemAddresses";
+import {
+  useIdentitySystemAddress,
+  useProfileSystemAddress,
+} from "./useSystemAddresses";
 import type { TokenTuple } from "./useWalletTokenList";
 
 type Client = NonNullable<ReturnType<typeof usePublicClient>>;
@@ -94,7 +108,6 @@ async function scanNotifications(
   onProfileChange: () => void
 ): Promise<NotificationState> {
   const state = loadState(key);
-  const isFirstScan = state.cursor === null;
   const latest = await client.getBlockNumber();
   const from = state.cursor ? BigInt(state.cursor) + 1n : deployBlock;
   if (from > latest) return state;
@@ -105,17 +118,17 @@ async function scanNotifications(
     latest,
     { range: START_RANGE, budget: REQUEST_BUDGET }
   );
-  const stale = staleReads(logs, context, isFirstScan);
+  const stale = staleReads(logs, context);
   if (stale.wallet) onWalletChange();
   if (stale.profile) onProfileChange();
 
-  // Only the newest MAX_STORED are kept, so only those need a timestamp.
-  const found = logs
-    .flatMap((log) => {
+  // Only what is kept needs a timestamp.
+  const found = keepNewest(
+    logs.flatMap((log) => {
       const item = classify(log, context);
       return item ? [{ log, item }] : [];
     })
-    .slice(-MAX_STORED);
+  );
   const times = await blockTimes(
     client,
     found.map((entry) => entry.log)
@@ -123,17 +136,14 @@ async function scanNotifications(
   const items: AppNotification[] = found.map(({ log, item }) => ({
     ...item,
     at: times.get(log.blockNumber) ?? 0,
+    block: log.blockNumber.toString(),
   }));
 
   // A catch-up that ran out of budget leaves a row where the skipped blocks
-  // end. A first visit counts all history as read, so it leaves none.
-  if (!isFirstScan && skippedTo !== null) {
+  // end (see `leavesGap`).
+  if (leavesGap(state, skippedTo)) {
     const block = await client.getBlock({ blockNumber: skippedTo });
-    items.push({
-      id: `gap:${skippedTo}`,
-      kind: "gap",
-      at: Number(block.timestamp),
-    });
+    items.push(gapItem(skippedTo, Number(block.timestamp)));
   }
 
   return saveState(key, { cursor: latest.toString(), items });
@@ -215,6 +225,32 @@ export function useNotifications() {
     tokenIds.length > 0 ? tokenIds : undefined
   );
 
+  // Offer and withdrawal rows name the sender while the sender still holds
+  // the profile (rowSenderName). A failed read isn't retried; it keeps the
+  // address.
+  const profileSystem = useProfileSystemAddress(chainId);
+  const senderIds = useMemo(
+    () => [
+      ...new Set(
+        (scan.data?.items ?? []).flatMap((item) =>
+          item.tokenId && isOfferRow(item.kind) ? [item.tokenId] : []
+        )
+      ),
+    ],
+    [scan.data?.items]
+  );
+  const senders = useReadContracts({
+    allowFailure: true,
+    contracts:
+      profileSystem && identity
+        ? senderContracts(senderIds, profileSystem, identity, chainId)
+        : [],
+    query: {
+      enabled: !!profileSystem && !!identity && senderIds.length > 0,
+      retry: false,
+    },
+  });
+
   const items = useMemo<AppNotification[]>(() => {
     const names = new Map(
       tokenIds.map((id, i) => {
@@ -224,16 +260,27 @@ export function useNotifications() {
         return [id.toString(), name];
       })
     );
-    const logItems = (scan.data?.items ?? []).map((item) =>
-      item.tokenId
-        ? { ...item, tokenName: names.get(item.tokenId) || undefined }
-        : item
-    );
-    return mergeItems(
-      logItems,
-      fromAttestations(attesters.attesters, logItems)
-    );
-  }, [scan.data?.items, tokenIds, details.data, attesters.attesters]);
+    const sendersById = sendersByToken(senderIds, senders.data);
+    const logItems = (scan.data?.items ?? []).map((item) => {
+      if (!item.tokenId) return item;
+      const sender = sendersById.get(item.tokenId);
+      return {
+        ...item,
+        tokenName: names.get(item.tokenId) || undefined,
+        ...(isOfferRow(item.kind) && {
+          actorName: rowSenderName(sender?.profile, sender?.owner, item.actor),
+        }),
+      };
+    });
+    return bellItems(logItems, fromAttestations(attesters.attesters, logItems));
+  }, [
+    scan.data?.items,
+    tokenIds,
+    details.data,
+    senderIds,
+    senders.data,
+    attesters.attesters,
+  ]);
   const newestAt = items[0]?.at ?? 0;
 
   const setLastReadAt = useCallback(

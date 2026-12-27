@@ -4,14 +4,11 @@ const REPLACED_ERROR = new Error(
 );
 
 /**
- * What a receipt query means for the UI: success only when the transaction
- * itself landed and succeeded. A replacement that cancelled it or sent a
- * different call from the wallet is an error; a fee bump of the same call
- * (viem's "repriced") still counts as the same send. A revert arrives as the
- * query's `error`, because wagmi throws for a reverted receipt; after a
- * replacement that error is the other call's, so the replaced message wins,
- * and it stops loading: the query keeps waiting for a receipt that won't come.
- * Once it succeeded, a later failed refetch of the receipt isn't an error.
+ * What a receipt query means for the UI: success only when this transaction
+ * landed and succeeded. A replacement other than a fee bump ("repriced") fails
+ * it with its own message and stops loading: if the replacement reverted,
+ * wagmi throws that revert and react-query's retry waits for the original,
+ * which never lands. A failed refetch after success isn't an error.
  */
 export function receiptOutcome<R extends { status: "success" | "reverted" }>({
   data,
@@ -23,7 +20,6 @@ export function receiptOutcome<R extends { status: "success" | "reverted" }>({
   error: Error | null;
   /** The transaction was replaced by a different one (not a fee bump) */
   replaced: boolean;
-  /** The receipt query is still loading */
   isLoading: boolean;
 }): {
   data: R | undefined;
@@ -40,10 +36,6 @@ export function receiptOutcome<R extends { status: "success" | "reverted" }>({
   };
 }
 
-/**
- * Whether a replacement reported by viem means the original send didn't go
- * through: a fee bump of the same call ("repriced") doesn't, the rest do.
- */
 function isDifferentTransaction(
   reason: "repriced" | "cancelled" | "replaced"
 ): boolean {

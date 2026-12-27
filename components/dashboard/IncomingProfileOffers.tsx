@@ -170,7 +170,6 @@ export function IncomingProfileOffers({
   // The first scan, or a later one that hasn't reached the head yet; not
   // while the scan keeps failing, which is shown as an error instead.
   const checking = (isLoading || (data?.catchingUp ?? false)) && !isError;
-  // The offer being accepted is gone from the list (accepted, or closed)
   const acceptingGone =
     !!accepting && !offers.some((offer) => offer.tokenId === accepting.tokenId);
   // A failed accept shows its error in its row, or here once its row is

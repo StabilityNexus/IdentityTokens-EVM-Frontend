@@ -3,7 +3,10 @@ import { IDENTITY_SYSTEM_ABI, PROFILE_SYSTEM_ABI } from "./contracts";
 
 const CONTRACT_ERRORS_ABI = [...IDENTITY_SYSTEM_ABI, ...PROFILE_SYSTEM_ABI];
 
-/** Every contract error by selector: for a payload that carries only the selector, and to tell ours from viem's built-in Error and Panic. */
+/**
+ * Our errors by selector: for a bare selector, and to tell ours from Error
+ * and Panic.
+ */
 const ERROR_NAMES = new Map<string, string>(
   CONTRACT_ERRORS_ABI.flatMap((item) =>
     item.type === "error"
@@ -25,10 +28,8 @@ interface DecodedRevert {
 }
 
 /**
- * The error a raw revert payload encodes: one of ours, or viem's built-in
- * Error(string) or Panic (`isContractError` tells them apart), with its
- * arguments. Anvil writes an error's arguments after the selector ("custom
- * error 0x…: …"), so a bare selector is matched too, without arguments.
+ * The error a raw revert payload encodes, with its arguments. A bare selector
+ * (Anvil writes the arguments after it) matches without them.
  */
 function decodeRevert(data: Hex): DecodedRevert | undefined {
   try {
@@ -92,11 +93,9 @@ function causeChain(error: unknown): Record<string, unknown>[] {
 }
 
 /**
- * The error a raw revert payload encodes (ours, or viem's built-in
- * Error(string) or Panic, with its arguments), from the raw revert data on
- * the error or its causes. A reverted receipt is replayed with
- * no ABI: geth-style nodes return that data in the RPC error's `data`, and
- * Anvil also writes it into the message ("custom error 0x0c296c8a").
+ * Decodes the raw revert data on the error or its causes, else Anvil's
+ * "custom error 0x…" text. wagmi replays a reverted receipt with no ABI, so
+ * this data is all there is.
  */
 function rawRevert(error: unknown, text: string): DecodedRevert | undefined {
   for (const current of causeChain(error)) {
@@ -220,7 +219,7 @@ export function getContractErrorMessage(error: unknown): string {
 
   const errObj = error as Record<string, unknown>;
 
-  // One of our contract errors without a message of its own, named as a last resort
+  // Our error with no message of its own, named as a last resort
   let decodedName: string | undefined;
   // An Error(string) or Panic reason viem already decoded
   let treeReason: string | undefined;

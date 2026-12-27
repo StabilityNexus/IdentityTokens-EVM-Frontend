@@ -33,7 +33,7 @@ assert.equal(
   }),
   "This profile transfer is no longer open. It was accepted or cancelled, or the profile was burned."
 );
-// An error name in the text still maps as before.
+// An error name in the text maps to its message.
 assert.equal(
   getContractErrorMessage(new Error("reverted: NoPendingProfileTransfer()")),
   "This profile transfer is no longer open. It was accepted or cancelled, or the profile was burned."
@@ -112,7 +112,7 @@ assert.match(
     data: undefined,
     error: new Error("reverted: NotPendingProfileRecipient()"),
     replaced: true,
-    // The query keeps retrying a receipt that won't come
+    // The retry after the replacement's revert waits for the original forever
     isLoading: true,
   });
   assert.equal(otherRevert.isLoading, false, "a replaced send stops loading");
@@ -126,7 +126,6 @@ assert.match(
     }).error,
     otherRevert.error
   );
-  // Still loading while not replaced
   assert.equal(
     receiptOutcome({
       data: undefined,
@@ -322,10 +321,7 @@ const SOLIDITY_ERROR = {
   );
 }
 
-// An unknown panic code still shows a reason; an Error(string) that is one
-// of our error names shows that string (it isn't the custom error); one that
-// says only "execution reverted" adds nothing; a reason ending in "!" gets no
-// extra period.
+// Edge cases of the reason text.
 {
   const viaData = (data) =>
     getContractErrorMessage({
@@ -405,8 +401,8 @@ const SOLIDITY_ERROR = {
   );
 }
 
-// The same through viem's own error tree (a simulate or gas estimate): an
-// Error(string) revert keeps its reason, and a wallet rejection its text.
+// Through viem's error tree (a simulate or gas estimate), an Error(string)
+// keeps its reason and a wallet rejection its text.
 {
   const abi = [...IDENTITY_SYSTEM_ABI, ...PROFILE_SYSTEM_ABI];
   const data = encodeErrorResult({

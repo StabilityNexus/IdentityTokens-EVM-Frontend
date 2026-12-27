@@ -6,9 +6,8 @@ import { useWaitForTransactionReceipt } from "wagmi";
 import { receiptOutcome, replacedHashOf } from "@/lib/receipt";
 
 /**
- * A transaction's receipt, judged by `receiptOutcome`. wagmi already throws
- * on a revert, but the status is checked too, and a replacement resolves
- * with the replacement's receipt, which wagmi would report as success.
+ * A transaction's receipt, judged by receiptOutcome: viem resolves a replaced
+ * send with the replacement's receipt, which can read as success.
  */
 export function useCheckedReceipt({
   hash,

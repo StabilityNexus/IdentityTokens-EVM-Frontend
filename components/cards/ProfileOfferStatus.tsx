@@ -63,9 +63,8 @@ function OfferStatus({ tokenId }: { tokenId: bigint }) {
   useEffect(() => {
     if (!cancel.isSuccess) return;
     refresh();
-    // After a while, stop polling and drop the "Transfer cancelled." label
-    // even if the offer still reads as open (it may have been made again to
-    // the same wallet in the meantime).
+    // After a while, stop polling and show the offer again if it still reads
+    // as open (it may have been made again to the same wallet).
     const timer = setTimeout(() => setCancelledFor(undefined), 30_000);
     return () => clearTimeout(timer);
   }, [cancel.isSuccess, refresh]);

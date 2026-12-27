@@ -12,6 +12,7 @@ import { CreateTokenModalProps, TxStatus } from "@/lib/types";
 import { TransactionStatus } from "@/components/ui/TransactionStatus";
 import { DonationCheckbox } from "@/components/ui/DonationCheckbox";
 import { useGuardedClose } from "@/hooks/useGuardedClose";
+import { CloseNotice } from "@/components/ui/CloseNotice";
 
 export const tokenSchema = z.object({
   name: z.string().min(1, "Token Name is required"),
@@ -184,7 +185,7 @@ export function CreateTokenModal({
 
   return (
     <div
-      className="animate-in fade-in fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm duration-200 sm:items-center"
+      className="animate-in fade-in fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm duration-200"
       onClick={dismiss}
     >
       <div
@@ -195,21 +196,22 @@ export function CreateTokenModal({
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Close button */}
-        <button
-          type="button"
-          onClick={requestClose}
-          aria-label="Close"
-          className="absolute top-4 right-4 rounded-full p-2 text-gray-400 transition-colors hover:bg-white/10 hover:text-white"
+        {/* Header, kept in view while a tall panel scrolls */}
+        <div
+          className="sticky -top-4 z-10 -mx-6 -mt-6 mb-6 flex items-start justify-between gap-4 rounded-t-2xl px-6 pt-6 pb-2 md:-mx-8 md:-mt-8 md:px-8 md:pt-8"
+          style={{ backgroundColor: "var(--color-app-bg)" }}
         >
-          <X size={20} />
-        </button>
-
-        {/* Header */}
-        <div className="mb-6">
           <h2 className="font-utsaha text-2xl text-white">
             Mint Identity Token
           </h2>
+          <button
+            type="button"
+            onClick={requestClose}
+            aria-label="Close"
+            className="-mt-2 -mr-2 shrink-0 rounded-full p-2 text-gray-400 transition-colors hover:bg-white/10 hover:text-white"
+          >
+            <X size={20} />
+          </button>
         </div>
 
         {/* Form */}
@@ -368,11 +370,7 @@ export function CreateTokenModal({
             error={currentError}
             successMessage="Token minted successfully!"
           />
-          {closeNotice && (
-            <p role="alert" className="font-utsaha text-xs text-amber-400">
-              {closeNotice}
-            </p>
-          )}
+          <CloseNotice notice={closeNotice} />
 
           {!hasRootIdentity && (
             <p className="font-utsaha text-xs text-gray-400">

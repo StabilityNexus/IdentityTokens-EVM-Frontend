@@ -1,29 +1,33 @@
 import { useState } from "react";
-
-const CLOSE_NOTICE =
-  "A transaction is still in progress. If you close now, its result won't show here. Press close again to close anyway.";
+import {
+  CLOSE_NOTICE,
+  closeDecision,
+  keepWarning,
+  type ClosePath,
+} from "@/lib/closeGuard";
 
 /**
- * Close handling for a modal that sends a transaction. Closing resets the
- * write hook, so its success handling and refresh never run. While one is
- * pending or confirming, `dismiss` (backdrop, Escape) does nothing, and
- * `requestClose` (the close button) shows `closeNotice` first and closes on
- * the second press, so a transaction that never settles can't trap the user.
+ * Close handling for a modal that sends a transaction (see `closeDecision`):
+ * `dismiss` for the backdrop, `requestClose` for the X, Cancel and Escape.
+ * Closing resets the write hook, so its success handling and refresh never
+ * run.
  */
 export function useGuardedClose(inFlight: boolean, close: () => void) {
   const [warned, setWarned] = useState(false);
-  // Forget the warning once nothing is in flight, so the next attempt, or the
-  // next time the modal opens, starts clean.
-  if (warned && !inFlight) setWarned(false);
+  if (warned !== keepWarning(warned, inFlight)) setWarned(false);
+
+  const attempt = (path: ClosePath) => {
+    // Known gap (#176): a second deliberate close while in flight still
+    // closes and resets the write hook, so that transaction's result is lost
+    // here. It's the escape hatch for one that never settles; following a
+    // transaction after its modal closes needs a tracker outside the modal.
+    if (closeDecision(path, inFlight, warned) === "close") close();
+    else setWarned(true);
+  };
 
   return {
-    closeNotice: warned && inFlight ? CLOSE_NOTICE : null,
-    dismiss: () => {
-      if (!inFlight) close();
-    },
-    requestClose: () => {
-      if (inFlight && !warned) setWarned(true);
-      else close();
-    },
+    closeNotice: keepWarning(warned, inFlight) ? CLOSE_NOTICE : null,
+    dismiss: () => attempt("backdrop"),
+    requestClose: () => attempt("close"),
   };
 }

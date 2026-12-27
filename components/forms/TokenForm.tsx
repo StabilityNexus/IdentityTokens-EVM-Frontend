@@ -12,6 +12,7 @@ import { formatTokenId } from "@/lib/tokenId";
 import { TransactionStatus } from "@/components/ui/TransactionStatus";
 import { DonationCheckbox } from "@/components/ui/DonationCheckbox";
 import { useGuardedClose } from "@/hooks/useGuardedClose";
+import { CloseNotice } from "@/components/ui/CloseNotice";
 
 export function TokenForm({
   isOpen,
@@ -119,19 +120,22 @@ export function TokenForm({
 
   return (
     <div
-      className="animate-in fade-in fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm duration-200 sm:items-center"
+      className="animate-in fade-in fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm duration-200"
       onClick={dismiss}
     >
       <div
-        className="animate-in zoom-in-95 relative my-auto w-full max-w-xl overflow-hidden rounded-2xl shadow-2xl duration-200 md:max-w-2xl"
+        className="animate-in zoom-in-95 relative my-auto w-full max-w-xl overflow-clip rounded-2xl shadow-2xl duration-200 md:max-w-2xl"
         style={{
           backgroundColor: "var(--color-app-bg)",
           border: "1px solid rgba(255,255,255,0.06)",
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* ── Header ── */}
-        <div className="flex items-center justify-between border-b border-white/5 px-6 pt-6 pb-5">
+        {/* ── Header, kept in view while a tall panel scrolls ── */}
+        <div
+          className="sticky -top-4 z-10 flex items-center justify-between rounded-t-2xl border-b border-white/5 px-6 pt-6 pb-5"
+          style={{ backgroundColor: "var(--color-app-bg)" }}
+        >
           {/* Title + dropdown */}
           <button
             type="button"
@@ -230,11 +234,7 @@ export function TokenForm({
                 : "Token transferred successfully!"
             }
           />
-          {closeNotice && (
-            <p role="alert" className="font-utsaha text-xs text-amber-400">
-              {closeNotice}
-            </p>
-          )}
+          <CloseNotice notice={closeNotice} />
 
           {/* ── Action buttons ── */}
           <div className="mt-2 flex items-center gap-3">

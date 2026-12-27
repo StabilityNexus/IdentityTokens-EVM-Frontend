@@ -1,7 +1,15 @@
 "use client";
 
-import React, { useState } from "react";
-import { Wallet, Copy, Check, ExternalLink, LogOut, Globe } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  Wallet,
+  Copy,
+  Check,
+  AlertCircle,
+  ExternalLink,
+  LogOut,
+  Globe,
+} from "lucide-react";
 import { useSwitchChain } from "wagmi";
 import { useWalletLink } from "@stability-nexus/walletlink";
 import {
@@ -28,18 +36,50 @@ export function WalletCenter() {
     useWalletLink();
   const { chains, switchChain } = useSwitchChain();
   const { openConnectModal } = useConnectModal();
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">(
+    "idle"
+  );
+  const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useIsMounted();
 
   const connected = mounted && isConnected;
 
-  const handleCopyAddress = (e: React.MouseEvent) => {
+  useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const scheduleCopyReset = () => {
+    if (copyTimeoutRef.current) {
+      clearTimeout(copyTimeoutRef.current);
+    }
+    copyTimeoutRef.current = setTimeout(() => {
+      setCopyStatus("idle");
+      copyTimeoutRef.current = null;
+    }, 2000);
+  };
+
+  const handleCopyAddress = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!address) return;
-    navigator.clipboard.writeText(address);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopyStatus("copied");
+    } catch {
+      setCopyStatus("error");
+    }
+    scheduleCopyReset();
   };
+
+  const copyLabel =
+    copyStatus === "copied"
+      ? "Copied!"
+      : copyStatus === "error"
+        ? "Failed to copy"
+        : "Copy address";
 
   // Disconnect first, then open the picker once the wallet is actually cleared.
   const handleSwitchWallet = async () => {
@@ -94,14 +134,24 @@ export function WalletCenter() {
             type="button"
             onClick={handleCopyAddress}
             className="ml-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-white/10 text-gray-400 transition-colors hover:bg-white/10 hover:text-white"
-            title={copied ? "Copied!" : "Copy address"}
+            title={copyLabel}
+            aria-label={copyLabel}
           >
-            {copied ? (
+            {copyStatus === "copied" ? (
               <Check className="h-3.5 w-3.5 text-brand-green" />
+            ) : copyStatus === "error" ? (
+              <AlertCircle className="h-3.5 w-3.5 text-red-400" />
             ) : (
               <Copy className="h-3.5 w-3.5" />
             )}
           </button>
+          <span className="sr-only" role="status" aria-live="polite">
+            {copyStatus === "copied"
+              ? "Address copied"
+              : copyStatus === "error"
+                ? "Failed to copy address"
+                : ""}
+          </span>
         </div>
 
         <DropdownMenuSeparator className="my-1.5 bg-white/10" />

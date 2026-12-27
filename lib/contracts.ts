@@ -1,10 +1,80 @@
 import { foundry, sepolia } from "wagmi/chains";
+import { isAddress, type Address } from "viem";
 
-export const IDENTITY_SYSTEM_ADDRESS =
+/** The official v0.0.7 deployment on Sepolia. */
+const SEPOLIA_IDENTITY_SYSTEM_ADDRESS =
   "0x8C1940e044B4e2f63E36B1c1312DdeE3Af9e5b8b" as const;
 
-export const PROFILE_SYSTEM_ADDRESS =
+const SEPOLIA_PROFILE_SYSTEM_ADDRESS =
   "0xD09656B0E65dcf9Eb58d802c3A731Ae5008AE63F" as const;
+
+/** Deterministic addresses from the first two deployments in `make deploy-anvil`. */
+const ANVIL_IDENTITY_SYSTEM_ADDRESS =
+  "0x5FbDB2315678afecb367f032d93F642f64180aa3" as const;
+
+const ANVIL_PROFILE_SYSTEM_ADDRESS =
+  "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512" as const;
+
+/**
+ * Resolve a configured address, falling back only when it is missing. An
+ * invalid value throws, so a typo cannot silently target Sepolia.
+ * Exported so the contract-address self-check can exercise it.
+ */
+export function deploymentAddress(
+  value: string | undefined,
+  fallback: Address,
+  envName: string
+): Address {
+  const trimmed = value?.trim();
+  if (!trimmed) return fallback;
+  if (!isAddress(trimmed)) {
+    throw new Error(`Invalid contract address for ${envName}: ${trimmed}`);
+  }
+  return trimmed;
+}
+
+export interface SystemAddresses {
+  identity: Address;
+  profile: Address;
+}
+
+/**
+ * Contract addresses per chain. The env overrides target the local Foundry
+ * chain, so `/claim` can stay on the official Sepolia deployment while the
+ * rest of the app talks to Anvil in the same session.
+ */
+export const SYSTEM_ADDRESSES: Partial<Record<number, SystemAddresses>> = {
+  [foundry.id]: {
+    identity: deploymentAddress(
+      process.env.NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS,
+      ANVIL_IDENTITY_SYSTEM_ADDRESS,
+      "NEXT_PUBLIC_IDENTITY_SYSTEM_ADDRESS"
+    ),
+    profile: deploymentAddress(
+      process.env.NEXT_PUBLIC_PROFILE_SYSTEM_ADDRESS,
+      ANVIL_PROFILE_SYSTEM_ADDRESS,
+      "NEXT_PUBLIC_PROFILE_SYSTEM_ADDRESS"
+    ),
+  },
+  [sepolia.id]: {
+    identity: SEPOLIA_IDENTITY_SYSTEM_ADDRESS,
+    profile: SEPOLIA_PROFILE_SYSTEM_ADDRESS,
+  },
+};
+
+/**
+ * Resolve the system addresses for a chain that is both supported and present
+ * in the wagmi config. Unsupported wallet chains must not fall back to another
+ * configured client.
+ */
+export function resolveSystemAddresses(
+  chainId: number | undefined,
+  configuredChainIds: readonly number[]
+): SystemAddresses | undefined {
+  if (chainId === undefined) return undefined;
+  if (!configuredChainIds.includes(chainId)) return undefined;
+  return SYSTEM_ADDRESSES[chainId];
+}
 
 /**
  * Block IdentitySystem was deployed in, per chain; update it together with the

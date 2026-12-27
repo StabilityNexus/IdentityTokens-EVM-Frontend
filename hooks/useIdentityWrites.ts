@@ -71,7 +71,7 @@ function useDonation(chainId?: number) {
  * design: `write` is async and callers don't await or catch it, so reporting
  * the missing deployment through `error` is what surfaces it in the modal.
  */
-function useDeployedContract<T extends Address | undefined>(
+function useGuardedWrite<T extends Address | undefined>(
   address: T,
   name: string
 ) {
@@ -129,7 +129,7 @@ export function useCreateRootIdentity({ chainId }: { chainId?: number } = {}) {
     reset,
     ensureDeployed,
     submittedChainId,
-  } = useDeployedContract(identity, "IdentitySystem");
+  } = useGuardedWrite(identity, "IdentitySystem");
   const { donationFor, isPreparing } = useDonation(writeChainId);
 
   // A reverted transaction fails here, not at send time, so this error has to
@@ -182,7 +182,7 @@ export function useCreateToken() {
     reset,
     ensureDeployed,
     submittedChainId,
-  } = useDeployedContract(identity, "IdentitySystem");
+  } = useGuardedWrite(identity, "IdentitySystem");
   const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
@@ -244,7 +244,7 @@ export function useAttestToken() {
     reset,
     ensureDeployed,
     submittedChainId,
-  } = useDeployedContract(identity, "IdentitySystem");
+  } = useGuardedWrite(identity, "IdentitySystem");
   const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
@@ -295,7 +295,7 @@ export function useRevokeAttestation() {
     reset,
     ensureDeployed,
     submittedChainId,
-  } = useDeployedContract(identity, "IdentitySystem");
+  } = useGuardedWrite(identity, "IdentitySystem");
   const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
@@ -342,7 +342,7 @@ export function useFlagToken() {
     reset,
     ensureDeployed,
     submittedChainId,
-  } = useDeployedContract(identity, "IdentitySystem");
+  } = useGuardedWrite(identity, "IdentitySystem");
   const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
@@ -389,7 +389,7 @@ export function useBurnToken() {
     reset,
     ensureDeployed,
     submittedChainId,
-  } = useDeployedContract(identity, "IdentitySystem");
+  } = useGuardedWrite(identity, "IdentitySystem");
   const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
@@ -436,7 +436,7 @@ export function useTransferToken() {
     reset,
     ensureDeployed,
     submittedChainId,
-  } = useDeployedContract(identity, "IdentitySystem");
+  } = useGuardedWrite(identity, "IdentitySystem");
   const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
@@ -504,7 +504,7 @@ function useProfileOfferWrite(
   const { chainId: accountChainId } = useAccount();
   const identity = useIdentitySystemAddress();
   const { writeContract, isPending, error, reset, ensureDeployed } =
-    useDeployedContract(identity, "IdentitySystem");
+    useGuardedWrite(identity, "IdentitySystem");
   const { donationFor, isPreparing } = useDonation(accountChainId);
   const publicClient = usePublicClient({ chainId: accountChainId });
   // The send is bound to the account that started it: a wallet switched to
@@ -645,7 +645,7 @@ export function useCreateProfile() {
     reset,
     ensureDeployed,
     submittedChainId,
-  } = useDeployedContract(profile, "ProfileSystem");
+  } = useGuardedWrite(profile, "ProfileSystem");
   const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
@@ -684,7 +684,7 @@ export function useCreateProfile() {
   };
 }
 
-/** Edit a profile — only the given fields and links are written */
+/** Edit a profile â€” only the given fields and links are written */
 export function useUpdateProfile() {
   const { chainId } = useAccount();
   const profile = useProfileSystemAddress();
@@ -696,7 +696,7 @@ export function useUpdateProfile() {
     reset,
     ensureDeployed,
     submittedChainId,
-  } = useDeployedContract(profile, "ProfileSystem");
+  } = useGuardedWrite(profile, "ProfileSystem");
   const { donationFor, isPreparing } = useDonation(chainId);
 
   const {
@@ -758,7 +758,7 @@ export function useDevFeeWrite() {
     ensureDeployed,
     variables,
     submittedChainId,
-  } = useDeployedContract(identity, "IdentitySystem");
+  } = useGuardedWrite(identity, "IdentitySystem");
 
   const {
     isLoading: isConfirming,

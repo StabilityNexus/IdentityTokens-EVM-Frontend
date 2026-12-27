@@ -2,10 +2,10 @@ import { foundry, sepolia } from "wagmi/chains";
 import { isAddress, type Address } from "viem";
 
 /** The official v0.0.7 deployment on Sepolia. */
-export const SEPOLIA_IDENTITY_SYSTEM_ADDRESS =
+const SEPOLIA_IDENTITY_SYSTEM_ADDRESS =
   "0x8C1940e044B4e2f63E36B1c1312DdeE3Af9e5b8b" as const;
 
-export const SEPOLIA_PROFILE_SYSTEM_ADDRESS =
+const SEPOLIA_PROFILE_SYSTEM_ADDRESS =
   "0xD09656B0E65dcf9Eb58d802c3A731Ae5008AE63F" as const;
 
 /** Deterministic addresses from the first two deployments in `make deploy-anvil`. */
@@ -61,6 +61,20 @@ export const SYSTEM_ADDRESSES: Partial<Record<number, SystemAddresses>> = {
     profile: SEPOLIA_PROFILE_SYSTEM_ADDRESS,
   },
 };
+
+/**
+ * Resolve the system addresses for a chain that is both supported and present
+ * in the wagmi config. Unsupported wallet chains must not fall back to another
+ * configured client.
+ */
+export function resolveSystemAddresses(
+  chainId: number | undefined,
+  configuredChainIds: readonly number[]
+): SystemAddresses | undefined {
+  if (chainId === undefined) return undefined;
+  if (!configuredChainIds.includes(chainId)) return undefined;
+  return SYSTEM_ADDRESSES[chainId];
+}
 
 /**
  * Block IdentitySystem was deployed in, per chain; update it together with the

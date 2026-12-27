@@ -122,12 +122,6 @@ export default function ProfilePage() {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  // A chain switch swaps the cached profile data for a different deployment.
-  // Close an open edit so its form can't submit values seeded from the old chain.
-  useEffect(() => {
-    setIsEditModalOpen(false);
-  }, [activeChainId]);
-
   const requireWallet = (action: () => void) => {
     if (!isConnected) {
       setNotice("Connect your wallet to attest or revoke.");

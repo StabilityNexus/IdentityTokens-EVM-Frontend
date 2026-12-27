@@ -1,7 +1,12 @@
 "use client";
 
 import { useAccount, useChainId, useConfig } from "wagmi";
-import { SYSTEM_ADDRESSES, type SystemAddresses } from "@/lib/contracts";
+import { resolveSystemAddresses, type SystemAddresses } from "@/lib/contracts";
+
+export const MISSING_DEPLOYMENT_ERROR =
+  "Contracts are not deployed on this chain";
+
+export { resolveSystemAddresses };
 
 /**
  * The contract addresses for the chain a hook is calling. Pass `chainId` when
@@ -17,11 +22,19 @@ export function useSystemAddresses(
   const configuredChainId = useChainId();
   const resolvedChainId = chainId ?? accountChainId ?? configuredChainId;
 
-  // Implicit reads use wagmi's configured client, which falls back to the last
-  // configured chain for an unsupported wallet chain. Don't hand out addresses
-  // for a chain we cannot actually call.
-  if (!chains.some((chain) => chain.id === resolvedChainId)) return undefined;
-  return SYSTEM_ADDRESSES[resolvedChainId];
+  return resolveSystemAddresses(
+    resolvedChainId,
+    chains.map((chain) => chain.id)
+  );
+}
+
+/** A missing-deployment error for the active chain, or null when usable. */
+export function useMissingDeploymentError(
+  chainId?: number,
+  enabled = true
+): Error | null {
+  const addresses = useSystemAddresses(chainId);
+  return enabled && !addresses ? new Error(MISSING_DEPLOYMENT_ERROR) : null;
 }
 
 /** IdentitySystem address for a chain, or undefined when it has no deployment. */

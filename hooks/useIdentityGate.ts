@@ -12,7 +12,7 @@ import {
   useProfile,
 } from "./useIdentityReads";
 import { useIsMounted } from "./useIsMounted";
-import { useSystemAddresses } from "./useSystemAddresses";
+import { useMissingDeploymentError } from "./useSystemAddresses";
 
 export function useIdentityGate() {
   const { address, isConnected } = useAccount();
@@ -130,11 +130,10 @@ export function useIdentityGate() {
   // every read, so surface that as an error instead of spinning forever.
   // Other failed reads keep retrying and refetching on focus, so folding their
   // pending state into `isLoading` would also leave callers stuck on a spinner.
-  const systemAddresses = useSystemAddresses();
-  const deploymentError =
-    gatedIsConnected && !systemAddresses
-      ? new Error("Contracts are not deployed on this chain")
-      : null;
+  const deploymentError = useMissingDeploymentError(
+    undefined,
+    gatedIsConnected
+  );
 
   const error =
     deploymentError ??

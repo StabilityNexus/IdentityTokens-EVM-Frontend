@@ -3,7 +3,7 @@
 import { useAccount } from "wagmi";
 import { useRootId } from "./useIdentityReads";
 import { useIsMounted } from "./useIsMounted";
-import { useSystemAddresses } from "./useSystemAddresses";
+import { useMissingDeploymentError } from "./useSystemAddresses";
 
 /** Whether the connected wallet still has to go through /onboarding. */
 // Lighter than `useIdentityGate`, which also reads profile/tokens and writes the store.
@@ -23,11 +23,10 @@ export function useOnboardingStatus() {
   // A chain in the wagmi config with no deployment (polygon today) disables
   // the read, so without an explicit error `isResolved` never turns true and
   // the app stays on "Checking your identity…" forever.
-  const systemAddresses = useSystemAddresses();
-  const deploymentError =
-    gatedIsConnected && !systemAddresses
-      ? new Error("Contracts are not deployed on this chain")
-      : null;
+  const deploymentError = useMissingDeploymentError(
+    undefined,
+    gatedIsConnected
+  );
   const resolvedError = error ?? deploymentError;
 
   const hasRootIdentity = !!rootId && rootId > 0n;

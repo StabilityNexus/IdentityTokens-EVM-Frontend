@@ -2,13 +2,10 @@
 
 import { useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { usePublicClient } from "wagmi";
+import { useAccount, useConfig, usePublicClient } from "wagmi";
 import { foundry } from "wagmi/chains";
-import {
-  DEPLOY_BLOCKS,
-  IDENTITY_SYSTEM_ABI,
-  SYSTEM_ADDRESSES,
-} from "@/lib/contracts";
+import { DEPLOY_BLOCKS, IDENTITY_SYSTEM_ABI } from "@/lib/contracts";
+import { useIdentitySystemAddress } from "./useSystemAddresses";
 import {
   loadScan,
   readIncomingOffers,
@@ -22,10 +19,9 @@ const OFFERS_KEY = "profile-offers";
 /** Same cadence as the bell, so an offer shows up about as fast as its notification. */
 const POLL_MS = 30_000;
 
-function storageKey(chainId: number, wallet: string) {
+function storageKey(chainId: number, identity: string, wallet: string) {
   // Different local deployments on chain 31337 must not share a saved scan.
-  const identity = SYSTEM_ADDRESSES[chainId]?.identity.toLowerCase() ?? "";
-  return `dit:profile-offers:v1:${chainId}:${identity}:${wallet.toLowerCase()}`;
+  return `dit:profile-offers:v1:${chainId}:${identity.toLowerCase()}:${wallet.toLowerCase()}`;
 }
 
 /**
@@ -33,12 +29,16 @@ function storageKey(chainId: number, wallet: string) {
  * `readIncomingOffers` for how they are found and kept per device).
  */
 export function useIncomingProfileOffers(address: `0x${string}` | undefined) {
+  const { chainId: accountChainId } = useAccount();
+  const { chains } = useConfig();
   const client = usePublicClient();
-  const chainId = client?.chain.id;
+  const unsupportedWalletChain =
+    accountChainId !== undefined &&
+    !chains.some((chain) => chain.id === accountChainId);
+  const chainId = unsupportedWalletChain ? undefined : client?.chain.id;
   const deployBlock =
     chainId === undefined ? undefined : DEPLOY_BLOCKS[chainId];
-  const identity =
-    chainId === undefined ? undefined : SYSTEM_ADDRESSES[chainId]?.identity;
+  const identity = useIdentitySystemAddress(chainId);
 
   return useQuery({
     queryKey: [OFFERS_KEY, chainId, identity, address],
@@ -54,7 +54,7 @@ export function useIncomingProfileOffers(address: `0x${string}` | undefined) {
       ) {
         return { offers: [], block: 0n, catchingUp: false };
       }
-      const key = storageKey(chainId, address);
+      const key = storageKey(chainId, identity, address);
       // Few ids, so plain reads: they also work on chains without Multicall3.
       const read =
         (functionName: "pendingProfileTransfer" | "ownerOf") =>

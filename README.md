@@ -191,7 +191,7 @@ Running a local Anvil node allows you to test transactions instantly with 10,000
 
 3. **Leave `.env.local` as-is for the default local deployment**.
 
-   The built-in Foundry defaults already match `make deploy-anvil`, so plain Anvil works with blank values. If your local deployment uses different addresses, set them here.
+   The built-in Foundry defaults already match `make deploy-anvil`, so plain Anvil works with blank values. If your local deployment uses different addresses, set them here. If you copied an older `.env.example` that had Sepolia addresses filled in, clear both `NEXT_PUBLIC_*_SYSTEM_ADDRESS` values before using plain Anvil.
 
    _These overrides apply to the Foundry chain. `/claim` keeps using the official Sepolia deployment, so both can run in the same session._
 

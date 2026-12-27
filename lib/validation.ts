@@ -12,9 +12,10 @@ export interface FieldResult {
 const OK: FieldResult = { status: "valid" };
 const IDLE: FieldResult = { status: "idle" };
 
-const invalid = (message: string): FieldResult => ({
+const invalid = (message: string, suggestion?: string): FieldResult => ({
   status: "invalid",
   message,
+  suggestion,
 });
 
 const warn = (message: string, suggestion?: string): FieldResult => ({
@@ -68,7 +69,7 @@ export function validateGithub(value: string): FieldResult {
 
   const handle = extractHandle("github", trimmed);
   if (handle) {
-    return warn("Enter just your username, not the full URL.", handle);
+    return invalid("Enter just your username, not the full URL.", handle);
   }
   if (looksLikeUrl(trimmed)) {
     return invalid("Enter just your GitHub username, not a link.");
@@ -98,7 +99,7 @@ export function validateX(value: string): FieldResult {
 
   const handle = extractHandle("x", trimmed);
   if (handle) {
-    return warn("Enter just your handle, not the full URL.", handle);
+    return invalid("Enter just your handle, not the full URL.", handle);
   }
   if (looksLikeUrl(trimmed)) {
     return invalid("Enter just your X handle, not a link.");
@@ -124,7 +125,7 @@ export function validateDiscord(value: string): FieldResult {
 
   const handle = extractHandle("discord", trimmed);
   if (handle) {
-    return warn("Enter your username, not the full URL.", handle);
+    return invalid("Enter your username, not the full URL.", handle);
   }
   if (looksLikeUrl(trimmed)) {
     return invalid("Enter just your Discord username, not a link.");

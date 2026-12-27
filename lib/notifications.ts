@@ -318,10 +318,9 @@ export function gapItem(skippedTo: bigint, at: number): AppNotification {
 
 /**
  * Whether a scan that ran out of budget at `skippedTo` leaves a gap row. A
- * first visit counts all history as read, so it leaves none, even if the
- * panel was closed (setting a read time) before its first scan finished. A
- * read time carried over from v1 isn't a first visit, though its cursor is
- * still null.
+ * first visit leaves none, even if the panel was closed (setting a read time)
+ * before its first scan finished. A read time carried over from v1 isn't a
+ * first visit, though its cursor is still null.
  */
 export function leavesGap(
   state: Pick<NotificationState, "cursor" | "fromV1">,

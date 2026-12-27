@@ -852,6 +852,20 @@ assert.deepEqual(
   const moved = loadState(v2);
   assert.equal(moved.lastReadAt, 50);
   assert.equal(leavesGap(moved, 4500n), true, "a v1 carry-over leaves a gap");
+  // A first visit with no v1 key leaves none, even after the panel closed
+  // before its first scan finished
+  const fresh = storageKey(1, BOB, ME);
+  assert.equal(
+    leavesGap(loadState(fresh), 4500n),
+    false,
+    "a first visit leaves no gap"
+  );
+  saveState(fresh, { lastReadAt: 50 });
+  assert.equal(
+    leavesGap(loadState(fresh), 4500n),
+    false,
+    "closed early: still a first visit"
+  );
   assert.equal(moved.cursor, null, "v2 re-reads the history");
   const rows = [
     { id: "0xa:0", kind: "devFee", at: 70 },
@@ -859,6 +873,10 @@ assert.deepEqual(
     { id: "0xc:0", kind: "devFee", at: 40 },
   ];
   const saved = saveState(v2, { cursor: "1000", items: rows });
+  assert.ok(
+    !("fromV1" in JSON.parse(gapStore.get(v2))),
+    "the v1 mark isn't stored"
+  );
   assert.equal(unreadCount(bellItems(saved.items), saved.lastReadAt), 2);
   assert.equal(gapStore.has(v1), true, "v1 key kept for a tab still on it");
   // Once v2 exists, v1 isn't read again
@@ -1119,18 +1137,13 @@ assert.equal(senderName(undefined), undefined);
 }
 
 // A scan that runs out of budget leaves a gap row, except on a first visit
-// (no cursor and no read time). A read time carried over from v1 comes with
-// no cursor, but isn't a first visit: its skipped rows may be unread.
-assert.equal(leavesGap({ cursor: null, lastReadAt: null }, 4500n), false);
-// The panel closed before the first scan finished: a read time, no cursor,
-// still a first visit
-assert.equal(leavesGap({ cursor: null, lastReadAt: 50 }, 4500n), false);
-assert.equal(
-  leavesGap({ cursor: null, lastReadAt: 50, fromV1: true }, 4500n),
-  true
-);
-assert.equal(leavesGap({ cursor: "100", lastReadAt: null }, 4500n), true);
-assert.equal(leavesGap({ cursor: "100", lastReadAt: 50 }, null), false);
+// (no cursor, and not carried over from v1). A read time carried over from
+// v1 comes with no cursor, but isn't a first visit: its skipped rows may be
+// unread.
+assert.equal(leavesGap({ cursor: null }, 4500n), false);
+assert.equal(leavesGap({ cursor: null, fromV1: true }, 4500n), true);
+assert.equal(leavesGap({ cursor: "100" }, 4500n), true);
+assert.equal(leavesGap({ cursor: "100" }, null), false);
 assert.equal(gapItem(4500n, 7).id, "gap:4500");
 assert.equal(gapItem(4500n, 7).at, 7);
 

@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useChainId } from "wagmi";
+import { useAccount, useChainId } from "wagmi";
 import { useConnectModal } from "@/hooks/useConnectModal";
 import Metrics from "@/components/dashboard/Metrics";
 import { TokenList } from "@/components/dashboard/TokenList";
@@ -30,10 +30,13 @@ export default function Home() {
 
   const { openConnectModal } = useConnectModal();
   const chainId = useChainId();
+  // The wallet's own chain: useChainId stays put when the wallet moves to a
+  // chain the app isn't configured for.
+  const { chainId: walletChainId } = useAccount();
   // The chain and wallet whose reads have loaded once. Later loads, such as a
   // profile read after an accept, keep the page (and the offers panel's
   // state) up instead of going back to the spinner.
-  const loadKey = `${chainId}:${address}`;
+  const loadKey = `${walletChainId ?? chainId}:${address}`;
   const [loadedFor, setLoadedFor] = useState<string>();
   // Any switch (chain, account, disconnect) starts over: the reads loaded for
   // an earlier key may be gone by the time it returns.

@@ -10,6 +10,7 @@
     "lint": "eslint",
     "format": "prettier --write .",
     "check-format": "prettier --check .",
+    "check": "node scripts/run-checks.mjs",
     "check:profile": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON node_modules/jiti/lib/jiti-cli.mjs scripts/check-profile-diff.mjs",
     "check:close-guard": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON node_modules/jiti/lib/jiti-cli.mjs scripts/check-close-guard.mjs",
     "check:tokenid": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON node_modules/jiti/lib/jiti-cli.mjs scripts/check-token-id.mjs",

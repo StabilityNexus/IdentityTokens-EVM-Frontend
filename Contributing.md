@@ -159,7 +159,7 @@ Build must succeed before PR.
 
 ---
 
-# 🧹 5️⃣ Linting & Formatting (MANDATORY)
+# 🧹 5️⃣ Linting, Formatting & Check Scripts (MANDATORY)
 
 Before committing:
 
@@ -181,7 +181,15 @@ npm run format
 npm run check-format
 ```
 
-PRs failing lint/format checks may be rejected.
+## 🧪 Run the Check Scripts
+
+```bash
+npm run check
+```
+
+This runs every `check:*` script in `package.json`. CI runs it too.
+
+PRs failing lint, format or check scripts may be rejected.
 
 ---
 
@@ -285,6 +293,7 @@ PR must pass CI before review.
 - No assignment
 - Failing build
 - Lint errors
+- Failing check scripts
 - Poor code structure
 - Breaking wallet flows
 - No screenshots for UI changes

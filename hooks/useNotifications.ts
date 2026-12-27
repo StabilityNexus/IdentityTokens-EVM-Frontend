@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAccount, usePublicClient } from "wagmi";
+import { useAccount, useConfig, usePublicClient } from "wagmi";
 import { DEPLOY_BLOCKS, IDENTITY_SYSTEM_ABI } from "@/lib/contracts";
 import {
   classify,
@@ -145,7 +145,8 @@ async function scanNotifications(
  * polled while the app is open. Global notices show without a wallet too.
  */
 export function useNotifications() {
-  const { address } = useAccount();
+  const { address, chainId: accountChainId } = useAccount();
+  const { chains } = useConfig();
   const client = usePublicClient();
   const queryClient = useQueryClient();
   const wallet = useNotificationContext(address);
@@ -154,7 +155,13 @@ export function useNotifications() {
     includeProfile: true,
   });
 
-  const chainId = client?.chain.id;
+  // An unsupported wallet chain leaves the wallet reads disabled while the
+  // public client stays on the last configured chain. Stop here instead of
+  // scanning that other chain or showing "Loading" forever.
+  const unsupportedWalletChain =
+    accountChainId !== undefined &&
+    !chains.some((chain) => chain.id === accountChainId);
+  const chainId = unsupportedWalletChain ? undefined : client?.chain.id;
   const identity = useIdentitySystemAddress(chainId);
   // Undefined on chains without the contract, which have nothing to scan.
   const deployBlock =

@@ -548,7 +548,7 @@ function useProfileOfferWrite(
     const from = account;
     setChanged(null);
     setSent(undefined);
-    if (!identity || !ensureDeployed(identity)) return;
+    if (!ensureDeployed(identity)) return;
     if (!publicClient) {
       setChanged(new OfferChangedError(new Error("No RPC client")));
       return;

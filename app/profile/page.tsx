@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { UserX } from "lucide-react";
+import { useAccount } from "wagmi";
 import {
   useHasAttested,
   useProfile,
@@ -13,6 +14,7 @@ import {
 } from "@/hooks/useIdentityReads";
 import { useRevokeAttestation } from "@/hooks/useIdentityWrites";
 import { useIdentityGate } from "@/hooks/useIdentityGate";
+import { useIsMounted } from "@/hooks/useIsMounted";
 import { useTokenAttesters } from "@/hooks/useTokenAttesters";
 import { AttestModal } from "@/components/forms/AttestModal";
 import { ConfirmTxModal } from "@/components/forms/ConfirmTxModal";
@@ -32,6 +34,9 @@ export default function ProfilePage() {
   const username = searchParams?.get("u") ?? "";
 
   const { isConnected, address, rootId } = useIdentityGate();
+  const { chainId: accountChainId } = useAccount();
+  const mounted = useIsMounted();
+  const activeChainId = mounted ? accountChainId : undefined;
 
   // "pf-…" is a profile id; anything else is looked up as a username. Usernames
   // can't contain "-", so the two never clash.
@@ -116,6 +121,12 @@ export default function ProfilePage() {
     const timer = setTimeout(() => setNotice(null), 4000);
     return () => clearTimeout(timer);
   }, [notice]);
+
+  // A chain switch swaps the cached profile data for a different deployment.
+  // Close an open edit so its form can't submit values seeded from the old chain.
+  useEffect(() => {
+    setIsEditModalOpen(false);
+  }, [activeChainId]);
 
   const requireWallet = (action: () => void) => {
     if (!isConnected) {
@@ -308,6 +319,7 @@ export default function ProfilePage() {
 
       {isEditModalOpen && profileTokenId && profileLinks && (
         <CreateProfileModal
+          key={`${activeChainId ?? "default"}:${profileTokenId}`}
           isOpen
           onClose={() => setIsEditModalOpen(false)}
           edit={{

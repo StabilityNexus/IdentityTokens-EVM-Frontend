@@ -28,10 +28,10 @@ export function useCheckedReceipt({
     },
   });
 
-  const outcome = receiptOutcome({
+  return receiptOutcome({
     data: query.data,
     error: query.error,
     replaced: hash !== undefined && replacedHash === hash,
+    isLoading: query.isLoading,
   });
-  return { ...outcome, isLoading: query.isLoading };
 }

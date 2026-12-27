@@ -16,7 +16,7 @@ import {
 import { donationAmount } from "@/lib/devFee";
 import type { FieldUpdate, LinkUpdate } from "@/lib/profileData";
 import { useDevFee } from "@/hooks/useIdentityReads";
-import { useCheckedReceipt } from "./useCheckedReceipt";
+import { useCheckedReceipt } from "@/hooks/useCheckedReceipt";
 import {
   useIdentitySystemAddress,
   useProfileSystemAddress,

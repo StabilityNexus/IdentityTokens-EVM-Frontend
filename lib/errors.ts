@@ -1,18 +1,42 @@
-import { decodeErrorResult, type Hex } from "viem";
+import { decodeErrorResult, toFunctionSelector, type Hex } from "viem";
 import { IDENTITY_SYSTEM_ABI, PROFILE_SYSTEM_ABI } from "./contracts";
 
 const CONTRACT_ERRORS_ABI = [...IDENTITY_SYSTEM_ABI, ...PROFILE_SYSTEM_ABI];
 
-/** The contract error a raw revert payload encodes, if it is one of ours. */
+/** Every contract error by selector: for a payload that carries only the selector, and to tell ours from viem's built-in Error and Panic. */
+const ERROR_NAMES = new Map<string, string>(
+  CONTRACT_ERRORS_ABI.flatMap((item) =>
+    item.type === "error"
+      ? [
+          [
+            toFunctionSelector(
+              `${item.name}(${item.inputs.map((input) => input.type).join(",")})`
+            ),
+            item.name,
+          ] as const,
+        ]
+      : []
+  )
+);
+
+/**
+ * The contract error a raw revert payload encodes, if it is one of ours (or
+ * viem's built-in Error or Panic, which `isContractError` tells apart). Anvil
+ * writes an error's arguments after the selector ("custom error 0x…: …"), so
+ * a bare selector is matched too.
+ */
 function errorNameFor(data: Hex): string | undefined {
   try {
     return decodeErrorResult({ abi: CONTRACT_ERRORS_ABI, data }).errorName;
   } catch {
-    return undefined;
+    return ERROR_NAMES.get(data.slice(0, 10).toLowerCase());
   }
 }
 
 const REVERT_DATA = /^0x[0-9a-fA-F]{8,}$/;
+
+const CONTRACT_ERROR_NAMES = new Set(ERROR_NAMES.values());
+const isContractError = (name: string) => CONTRACT_ERROR_NAMES.has(name);
 
 /** The error and its causes, at most 10 deep, so a self-referencing chain can't loop. */
 function causeChain(error: unknown): Record<string, unknown>[] {
@@ -53,6 +77,7 @@ const CONTRACT_ERROR_MESSAGES: Record<string, string> = {
   SelfTransfer: "You cannot transfer a token to yourself.",
   ZeroAddress: "Invalid address: cannot send to zero address.",
   NotHolder: "You do not own this token.",
+  ERC721NonexistentToken: "This token doesn't exist; it may have been burned.",
 
   // Identity
   NoRootIdentity: "You need an identity first.",
@@ -153,6 +178,8 @@ export function getContractErrorMessage(error: unknown): string {
 
   const errObj = error as Record<string, unknown>;
 
+  // One of our contract errors without a message of its own, named as a last resort
+  let decodedName: string | undefined;
   // Walk viem's error tree for a ContractFunctionRevertedError or custom errorName
   if (typeof errObj?.walk === "function") {
     let customMsg: string | undefined;
@@ -166,6 +193,9 @@ export function getContractErrorMessage(error: unknown): string {
         ) {
           customMsg = CONTRACT_ERROR_MESSAGES[errorName];
           return true;
+        }
+        if (typeof errorName === "string" && isContractError(errorName)) {
+          decodedName = errorName;
         }
         return false;
       }
@@ -182,11 +212,18 @@ export function getContractErrorMessage(error: unknown): string {
   if (rawName && CONTRACT_ERROR_MESSAGES[rawName]) {
     return CONTRACT_ERROR_MESSAGES[rawName];
   }
+  // Not Error(string) or Panic: viem decodes those too, and their own text
+  // (the reason) is better than their name.
+  if (rawName && isContractError(rawName)) decodedName = rawName;
 
   for (const [errorName, message] of Object.entries(CONTRACT_ERROR_MESSAGES)) {
     if (new RegExp(`\\b${errorName}\\b`).test(errorText)) {
       return message;
     }
+  }
+
+  if (decodedName) {
+    return `The contract rejected this transaction (${decodedName}).`;
   }
 
   // Fallback to shortMessage if useful

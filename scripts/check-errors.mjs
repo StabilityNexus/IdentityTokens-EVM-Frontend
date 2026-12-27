@@ -1,13 +1,17 @@
 // Self-check for lib/errors.ts and lib/receipt.ts — run with `npm run check:errors`.
 import assert from "node:assert/strict";
 import { getContractErrorMessage } from "../lib/errors.ts";
-import { createPublicClient, custom } from "viem";
-import { waitForTransactionReceipt } from "viem/actions";
 import {
-  isDifferentTransaction,
-  receiptOutcome,
-  replacedHashOf,
-} from "../lib/receipt.ts";
+  ContractFunctionExecutionError,
+  ContractFunctionRevertedError,
+  UserRejectedRequestError,
+  createPublicClient,
+  custom,
+  encodeErrorResult,
+} from "viem";
+import { waitForTransactionReceipt } from "viem/actions";
+import { receiptOutcome, replacedHashOf } from "../lib/receipt.ts";
+import { IDENTITY_SYSTEM_ABI, PROFILE_SYSTEM_ABI } from "../lib/contracts.ts";
 
 // A reverted receipt names only the raw selector; it maps to our message.
 assert.equal(
@@ -44,18 +48,20 @@ assert.match(
 {
   const looped = new Error("execution reverted");
   looped.cause = looped;
-  assert.equal(typeof getContractErrorMessage(looped), "string");
+  assert.equal(getContractErrorMessage(looped), "execution reverted");
 }
 
 // A receipt counts as success only when it succeeded and wasn't replaced.
 {
   const ok = { status: "success" };
   assert.equal(
-    receiptOutcome({ data: ok, error: null, replaced: false }).isSuccess,
+    receiptOutcome({ data: ok, error: null, replaced: false, isLoading: false })
+      .isSuccess,
     true
   );
   assert.equal(
-    receiptOutcome({ data: ok, error: null, replaced: false }).data,
+    receiptOutcome({ data: ok, error: null, replaced: false, isLoading: false })
+      .data,
     ok
   );
   // wagmi throws for a reverted receipt, so a revert arrives as the error
@@ -64,32 +70,40 @@ assert.match(
     data: undefined,
     error: revert,
     replaced: false,
+    isLoading: false,
   });
   assert.equal(reverted.isSuccess, false);
   assert.equal(reverted.error, revert);
-  const replaced = receiptOutcome({ data: ok, error: null, replaced: true });
+  const replaced = receiptOutcome({
+    data: ok,
+    error: null,
+    replaced: true,
+    isLoading: false,
+  });
   assert.equal(replaced.isSuccess, false);
   assert.match(replaced.error.message, /cancelled or replaced/);
   const pending = receiptOutcome({
     data: undefined,
     error: null,
     replaced: false,
+    isLoading: false,
   });
-  assert.deepEqual(pending, { data: undefined, isSuccess: false, error: null });
+  assert.deepEqual(pending, {
+    data: undefined,
+    isSuccess: false,
+    error: null,
+    isLoading: false,
+  });
   // a failed refetch after a confirmed success isn't an error
   const after = receiptOutcome({
     data: ok,
     error: new Error("refetch failed"),
     replaced: false,
+    isLoading: false,
   });
   assert.equal(after.isSuccess, true);
   assert.equal(after.error, null);
 }
-
-// A fee bump of the same call is still the same send; the rest are not.
-assert.equal(isDifferentTransaction("repriced"), false);
-assert.equal(isDifferentTransaction("cancelled"), true);
-assert.equal(isDifferentTransaction("replaced"), true);
 
 // A replacement that sends a different call and reverts: the revert is the
 // other call's, so the replaced message wins over the query's error.
@@ -98,7 +112,20 @@ assert.equal(isDifferentTransaction("replaced"), true);
     data: undefined,
     error: new Error("reverted: NotPendingProfileRecipient()"),
     replaced: true,
+    // The query keeps retrying a receipt that won't come
+    isLoading: true,
   });
+  assert.equal(otherRevert.isLoading, false, "a replaced send stops loading");
+  // Still loading while not replaced
+  assert.equal(
+    receiptOutcome({
+      data: undefined,
+      error: null,
+      replaced: false,
+      isLoading: true,
+    }).isLoading,
+    true
+  );
   assert.equal(otherRevert.isSuccess, false);
   assert.match(otherRevert.error.message, /cancelled or replaced/);
 }
@@ -193,5 +220,169 @@ assert.equal(isDifferentTransaction("replaced"), true);
   );
   assert.equal(await recordedFor({ gasPrice: "0x2" }), undefined, "fee bump");
 }
+
+// Every contract error decodes to a message, not viem's "unknown reason":
+// from the raw revert data, and from Anvil's text, where an error's
+// arguments follow the selector after a colon.
+{
+  const UNKNOWN = "Execution reverted for an unknown reason.";
+  const zero = (type) =>
+    type.startsWith("uint") || type.startsWith("int")
+      ? 0n
+      : type === "address"
+        ? "0x0000000000000000000000000000000000000000"
+        : type === "bool"
+          ? false
+          : type === "string"
+            ? ""
+            : "0x";
+  const errors = [...IDENTITY_SYSTEM_ABI, ...PROFILE_SYSTEM_ABI].filter(
+    (item) => item.type === "error"
+  );
+  assert.ok(errors.length > 40);
+  for (const item of errors) {
+    const data = encodeErrorResult({
+      abi: [item],
+      errorName: item.name,
+      args: item.inputs.map((input) => zero(input.type)),
+    });
+    const fromData = getContractErrorMessage({
+      shortMessage: UNKNOWN,
+      cause: { name: "RpcRequestError", data },
+    });
+    assert.notEqual(fromData, UNKNOWN, `${item.name} from data`);
+    const args = data.slice(10);
+    const fromText = getContractErrorMessage(
+      new Error(
+        `execution reverted: custom error ${data.slice(0, 10)}${args ? `: ${args}` : ""}`
+      )
+    );
+    assert.equal(fromText, fromData, `${item.name} from text`);
+  }
+  // The one a burned token gives, from ownerOf
+  assert.equal(
+    getContractErrorMessage(
+      new Error(
+        "execution reverted: custom error 0x7e273289: 0000000000000000000000000000000000000000000000000000000000000005"
+      )
+    ),
+    "This token doesn't exist; it may have been burned."
+  );
+}
+
+// Error(string) and Panic decode too (viem knows them), but keep their own
+// reason rather than showing their name.
+{
+  const reasonData = encodeErrorResult({
+    abi: [
+      {
+        type: "error",
+        name: "Error",
+        inputs: [{ type: "string", name: "message" }],
+      },
+    ],
+    errorName: "Error",
+    args: ["Ownable: caller is not the owner"],
+  });
+  const reason =
+    "Execution reverted with reason: Ownable: caller is not the owner.";
+  assert.equal(
+    getContractErrorMessage({
+      shortMessage: reason,
+      cause: { name: "RpcRequestError", data: reasonData },
+    }),
+    reason
+  );
+  const panicData = encodeErrorResult({
+    abi: [
+      {
+        type: "error",
+        name: "Panic",
+        inputs: [{ type: "uint256", name: "reason" }],
+      },
+    ],
+    errorName: "Panic",
+    args: [0x11n],
+  });
+  const panic =
+    "Execution reverted with reason: arithmetic underflow or overflow.";
+  assert.equal(
+    getContractErrorMessage({
+      shortMessage: panic,
+      cause: { name: "RpcRequestError", data: panicData },
+    }),
+    panic
+  );
+}
+
+// viem's own decoding of a contract error with no message of its own still
+// shows its name (the walk over viem's error tree).
+{
+  const abi = [...IDENTITY_SYSTEM_ABI, ...PROFILE_SYSTEM_ABI];
+  const data = encodeErrorResult({ abi, errorName: "OnlyIdentitySystem" });
+  const reverted = new ContractFunctionRevertedError({
+    abi,
+    data,
+    functionName: "mintProfile",
+  });
+  const wrapped = new ContractFunctionExecutionError(reverted, {
+    abi,
+    functionName: "mintProfile",
+  });
+  assert.equal(
+    getContractErrorMessage(wrapped),
+    "The contract rejected this transaction (OnlyIdentitySystem)."
+  );
+}
+
+// The same through viem's own error tree (a simulate or gas estimate): an
+// Error(string) revert keeps its reason, and a wallet rejection its text.
+{
+  const abi = [...IDENTITY_SYSTEM_ABI, ...PROFILE_SYSTEM_ABI];
+  const data = encodeErrorResult({
+    abi: [
+      {
+        type: "error",
+        name: "Error",
+        inputs: [{ type: "string", name: "message" }],
+      },
+    ],
+    errorName: "Error",
+    args: ["Ownable: caller is not the owner"],
+  });
+  const reverted = new ContractFunctionRevertedError({
+    abi,
+    data,
+    functionName: "mintProfile",
+  });
+  const wrapped = new ContractFunctionExecutionError(reverted, {
+    abi,
+    functionName: "mintProfile",
+  });
+  assert.match(
+    getContractErrorMessage(wrapped),
+    /Ownable: caller is not the owner/
+  );
+  assert.match(
+    getContractErrorMessage(
+      new UserRejectedRequestError(new Error("User rejected the request."))
+    ),
+    /rejected/i
+  );
+  assert.doesNotMatch(
+    getContractErrorMessage(
+      new UserRejectedRequestError(new Error("User rejected the request."))
+    ),
+    /contract rejected this transaction/
+  );
+}
+
+// A selector written in upper case in Anvil's text still decodes.
+assert.equal(
+  getContractErrorMessage(
+    new Error("execution reverted: custom error 0x7E273289: 05")
+  ),
+  "This token doesn't exist; it may have been burned."
+);
 
 console.log("errors: all checks passed");

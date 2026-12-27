@@ -170,15 +170,15 @@ export function IncomingProfileOffers({
   // The first scan, or a later one that hasn't reached the head yet; not
   // while the scan keeps failing, which is shown as an error instead.
   const checking = (isLoading || (data?.catchingUp ?? false)) && !isError;
+  // The offer being accepted is gone from the list (accepted, or closed)
+  const acceptingGone =
+    !!accepting && !offers.some((offer) => offer.tokenId === accepting.tokenId);
   // A failed accept shows its error in its row, or here once its row is
   // gone (the refresh after a refusal, or a cancel landing first, removes
   // it).
   const listNote = (() => {
     const error = accept.error;
-    if (!error || !accepting) return undefined;
-    if (offers.some((offer) => offer.tokenId === accepting.tokenId)) {
-      return undefined;
-    }
+    if (!error || !accepting || !acceptingGone) return undefined;
     const { label } = accepting;
     if (error instanceof OfferChangedError) {
       return error.cause === undefined
@@ -189,9 +189,7 @@ export function IncomingProfileOffers({
   })();
   // An accept still confirming after the scan already dropped its row
   const acceptingNote =
-    accept.isLoading &&
-    accepting &&
-    !offers.some((offer) => offer.tokenId === accepting.tokenId)
+    accept.isLoading && accepting && acceptingGone
       ? `Accepting ${accepting.label}…`
       : undefined;
   const notes = (

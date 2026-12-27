@@ -3,7 +3,8 @@
  * itself landed and succeeded. A replacement that cancelled it or sent a
  * different call from the wallet is an error; a fee bump of the same call
  * (viem's "repriced") still counts as the same send. A revert arrives as the
- * query's `error`, because wagmi throws for a reverted receipt.
+ * query's `error`, because wagmi throws for a reverted receipt; after a
+ * replacement that error is the other call's, so the replaced message wins.
  * Once it succeeded, a later failed refetch of the receipt isn't an error.
  */
 export function receiptOutcome<R extends { status: "success" | "reverted" }>({
@@ -22,12 +23,11 @@ export function receiptOutcome<R extends { status: "success" | "reverted" }>({
     isSuccess: succeeded,
     error: succeeded
       ? null
-      : (error ??
-        (replaced
-          ? new Error(
-              "This transaction was cancelled or replaced in the wallet, so it didn't go through."
-            )
-          : null)),
+      : replaced
+        ? new Error(
+            "This transaction was cancelled or replaced in the wallet, so it didn't go through."
+          )
+        : error,
   };
 }
 
@@ -39,4 +39,17 @@ export function isDifferentTransaction(
   reason: "repriced" | "cancelled" | "replaced"
 ): boolean {
   return reason !== "repriced";
+}
+
+/**
+ * From viem's `onReplaced`: the hash of the send that was replaced
+ * (`replacedTransaction`), when the replacement means it didn't go through.
+ */
+export function replacedHashOf(replacement: {
+  reason: "repriced" | "cancelled" | "replaced";
+  replacedTransaction: { hash: `0x${string}` };
+}): `0x${string}` | undefined {
+  return isDifferentTransaction(replacement.reason)
+    ? replacement.replacedTransaction.hash
+    : undefined;
 }

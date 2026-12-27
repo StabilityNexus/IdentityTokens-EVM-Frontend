@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { Hash } from "viem";
 import { useWaitForTransactionReceipt } from "wagmi";
-import { isDifferentTransaction, receiptOutcome } from "@/lib/receipt";
+import { receiptOutcome, replacedHashOf } from "@/lib/receipt";
 
 /**
  * A transaction's receipt, judged by `receiptOutcome`. wagmi already throws
@@ -22,9 +22,9 @@ export function useCheckedReceipt({
   const query = useWaitForTransactionReceipt({
     hash,
     chainId,
-    onReplaced: ({ reason, replacedTransaction }) => {
-      if (isDifferentTransaction(reason))
-        setReplacedHash(replacedTransaction.hash);
+    onReplaced: (replacement) => {
+      const replaced = replacedHashOf(replacement);
+      if (replaced) setReplacedHash(replaced);
     },
   });
 

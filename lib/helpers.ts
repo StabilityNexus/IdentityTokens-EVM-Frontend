@@ -1,6 +1,6 @@
 import { maxUint256 } from "viem";
 import { TokenAttester, TokenListVariant, TokenCardVariant } from "@/lib/types";
-import { Attestation } from "@/lib/types.responses";
+import { Attestation, AttesterView } from "@/lib/types.responses";
 
 /**
  * Duration sent to `attestToken` for an attestation that never expires. The
@@ -68,6 +68,27 @@ export function countActiveAttesters(attesters: TokenAttester[]): number {
       .filter((a) => attestationStatus(a.attestation) === "active")
       .map((a) => a.attestation.attesterTokenId)
   ).size;
+}
+
+/**
+ * The tokens `rootId` actively attests, each with when that attestation
+ * expires, soonest first. Never expiring ones hold a huge date, so they go last.
+ */
+export function listGivenAttestations<
+  T extends { attesters: readonly AttesterView[] },
+>(tokens: readonly T[], rootId: bigint): (T & { expiresAt: bigint })[] {
+  return tokens
+    .flatMap((token) => {
+      const given = token.attesters.find(
+        ({ attestation }) =>
+          attestation.attesterTokenId === rootId &&
+          attestationStatus(attestation) === "active"
+      );
+      return given
+        ? [{ ...token, expiresAt: given.attestation.expiresAt }]
+        : [];
+    })
+    .sort((a, b) => Number(a.expiresAt - b.expiresAt));
 }
 
 /**

@@ -38,7 +38,14 @@ const DashboardMetrics: React.FC<DashboardMetricsProps> = ({
 
         {/* Who attested takes ~40% */}
         <div className="w-full min-w-0 lg:flex-1">
-          <WhoAttested variant="dashboard" {...whoAttested} />
+          {/* Keyed so another wallet starts fresh on Received. */}
+          <WhoAttested
+            key={String(rootId)}
+            variant="dashboard"
+            rootId={rootId}
+            isOwn={isOwn}
+            {...whoAttested}
+          />
         </div>
       </div>
 

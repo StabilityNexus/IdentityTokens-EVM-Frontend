@@ -6,6 +6,7 @@ import {
   attestationStatus,
   countActiveAttesters,
   formatAttestationLength,
+  listGivenAttestations,
 } from "../lib/helpers.ts";
 
 const DAY = 86400n;
@@ -50,5 +51,41 @@ assert.equal(
   2
 );
 assert.equal(countActiveAttesters([]), 0);
+
+// Given: only this identity's active attestation, soonest first, never last.
+const given = listGivenAttestations(
+  [
+    {
+      tokenId: 1n,
+      attesters: [attestation(7n, { expiresAt: now + NO_EXPIRY_DURATION })],
+    },
+    {
+      tokenId: 2n,
+      attesters: [attestation(7n, { expiresAt: now + 9n * DAY })],
+    },
+    // Revoked, then attested again: the live one counts.
+    {
+      tokenId: 3n,
+      attesters: [
+        attestation(8n, { expiresAt: now + 1n }),
+        attestation(7n, { revokedAt: now }),
+        attestation(7n, { expiresAt: now + 2n * DAY }),
+      ],
+    },
+    { tokenId: 4n, attesters: [attestation(7n, { revokedAt: now })] },
+    { tokenId: 5n, attesters: [attestation(7n, { expiresAt: now - 1n })] },
+    { tokenId: 6n, attesters: [attestation(8n)] },
+  ],
+  7n
+);
+assert.deepEqual(
+  given.map((token) => [token.tokenId, token.expiresAt]),
+  [
+    [3n, now + 2n * DAY],
+    [2n, now + 9n * DAY],
+    [1n, now + NO_EXPIRY_DURATION],
+  ]
+);
+assert.deepEqual(listGivenAttestations([], 7n), []);
 
 console.log("attestations: all checks passed");

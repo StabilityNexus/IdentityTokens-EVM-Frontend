@@ -349,6 +349,7 @@ function GivenList({
   given,
   isLoading,
   isError,
+  markRevoked,
   refetch,
   retry,
   isOwn,
@@ -364,22 +365,22 @@ function GivenList({
   const titleId = useId();
   const revoke = useRevokeAttestation();
   const [confirming, setConfirming] = useState<GivenAttestation | null>(null);
-  const [revokingId, setRevokingId] = useState<bigint | null>(null);
+  const [revoking, setRevoking] = useState<GivenAttestation | null>(null);
 
-  // The row holds its status until the fresh list, without it, has landed.
+  // The row goes at once; the refresh may fail or still return it.
   const { isSuccess, reset } = revoke;
   useEffect(() => {
-    if (!isSuccess) return;
-    refetch().then(reset);
-  }, [isSuccess, refetch, reset]);
+    if (!isSuccess || !revoking) return;
+    markRevoked(revoking);
+    reset();
+    refetch();
+  }, [isSuccess, revoking, markRevoked, reset, refetch]);
 
   const status = revoke.error
     ? getContractErrorMessage(revoke.error)
     : revoke.isLoading
       ? "Revoking…"
-      : revoke.isSuccess
-        ? "Attestation revoked"
-        : null;
+      : null;
 
   const renderRows = (rows: GivenAttestation[], className?: string) =>
     isLoading ? (
@@ -419,7 +420,7 @@ function GivenList({
           <GivenRow
             key={String(row.tokenId)}
             row={row}
-            status={isOwn && row.tokenId === revokingId ? status : null}
+            status={isOwn && row.tokenId === revoking?.tokenId ? status : null}
             isError={!!revoke.error}
             disabled={revoke.isLoading || revoke.isSuccess}
             onRevoke={
@@ -462,7 +463,7 @@ function GivenList({
           confirmLabel="Revoke"
           tone="red"
           onConfirm={(donate) => {
-            setRevokingId(confirming.tokenId);
+            setRevoking(confirming);
             revoke.write(confirming.tokenId, donate);
           }}
           onClose={() => setConfirming(null)}

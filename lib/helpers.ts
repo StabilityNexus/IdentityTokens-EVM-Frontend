@@ -71,12 +71,16 @@ export function countActiveAttesters(attesters: TokenAttester[]): number {
 }
 
 /**
- * The tokens `rootId` actively attests, each with when that attestation
- * expires, soonest first. Never expiring ones hold a huge date, so they go last.
+ * The tokens `rootId` actively attests, each with when that attestation was
+ * given and when it expires, soonest first. Never expiring ones hold a huge
+ * date, so they go last.
  */
 export function listGivenAttestations<
   T extends { attesters: readonly AttesterView[] },
->(tokens: readonly T[], rootId: bigint): (T & { expiresAt: bigint })[] {
+>(
+  tokens: readonly T[],
+  rootId: bigint
+): (T & { givenAt: bigint; expiresAt: bigint })[] {
   return tokens
     .flatMap((token) => {
       const given = token.attesters.find(
@@ -85,7 +89,13 @@ export function listGivenAttestations<
           attestationStatus(attestation) === "active"
       );
       return given
-        ? [{ ...token, expiresAt: given.attestation.expiresAt }]
+        ? [
+            {
+              ...token,
+              givenAt: given.attestation.timestamp,
+              expiresAt: given.attestation.expiresAt,
+            },
+          ]
         : [];
     })
     .sort((a, b) => Number(a.expiresAt - b.expiresAt));

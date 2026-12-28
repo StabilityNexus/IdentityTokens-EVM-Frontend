@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useReadContract } from "wagmi";
 import { IDENTITY_SYSTEM_ABI } from "@/lib/contracts";
-import { listGivenAttestations } from "@/lib/helpers";
+import { NO_EXPIRY_DURATION, listGivenAttestations } from "@/lib/helpers";
 import {
   useMultipleAttesters,
   useMultipleTokenDetails,
@@ -11,6 +11,13 @@ import {
 } from "./useIdentityReads";
 import { useIdentitySystemAddress } from "./useSystemAddresses";
 import type { TokenTuple } from "./useWalletTokenList";
+
+/** setTimeout's longest delay; anything above it fires at once. */
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+
+/** One attestation: attesting the same token again gives a new key. */
+const keyOf = (row: { tokenId: bigint; givenAt: bigint }) =>
+  `${row.tokenId}:${row.givenAt}`;
 
 /**
  * The active attestations an identity has given, soonest to expire first.
@@ -32,7 +39,16 @@ export function useGivenAttestations(rootId: bigint | undefined) {
   const owners = useMultipleTokenOwners(ids);
   const attesters = useMultipleAttesters(ids);
 
-  const given = useMemo(() => {
+  // Revoked here, so gone at once even if the refresh fails or is out of date.
+  const [revokedKeys, setRevokedKeys] = useState<string[]>([]);
+  const markRevoked = useCallback(
+    (row: { tokenId: bigint; givenAt: bigint }) =>
+      setRevokedKeys((keys) => [...keys, keyOf(row)]),
+    []
+  );
+
+  // Not memoized: which attestations are active depends on the current time.
+  const listGiven = () => {
     if (!rootId || !ids || !attesters.data) return [];
 
     const tokens = ids.map((tokenId, i) => {
@@ -49,8 +65,24 @@ export function useGivenAttestations(rootId: bigint | undefined) {
         attesters: attesters.data[i],
       };
     });
-    return listGivenAttestations(tokens, rootId);
-  }, [rootId, ids, details.data, owners.data, attesters.data]);
+    return listGivenAttestations(tokens, rootId).filter(
+      (row) => !revokedKeys.includes(keyOf(row))
+    );
+  };
+  const given = listGiven();
+
+  // Render again when the next attestation expires, so its row goes.
+  const [tick, setTick] = useState(0);
+  const nextExpiry = given[0]?.expiresAt;
+  useEffect(() => {
+    if (nextExpiry === undefined || nextExpiry >= NO_EXPIRY_DURATION) return;
+    const delay = Number(nextExpiry) * 1000 - Date.now();
+    const timer = setTimeout(
+      () => setTick((n) => n + 1),
+      Math.min(Math.max(delay, 0), MAX_TIMEOUT_MS)
+    );
+    return () => clearTimeout(timer);
+  }, [nextExpiry, tick]);
 
   // A missing name or holder has a fallback; without these two there is no list.
   const failed = [tokenIds, attesters].find((read) => read.isError);
@@ -61,6 +93,7 @@ export function useGivenAttestations(rootId: bigint | undefined) {
       [tokenIds, details, owners, attesters].some((read) => read.isLoading) ||
       !!failed?.isFetching,
     isError: !!failed,
+    markRevoked,
     refetch: tokenIds.refetch,
     retry: () => failed?.refetch(),
   };

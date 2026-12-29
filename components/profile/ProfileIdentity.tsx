@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { ArrowUpRight, Check, Copy } from "lucide-react";
 import { ProfileCard } from "./ProfileCard";
-import { getEtherscanAddressUrl } from "@/lib/errors";
+import { getExplorerAddressUrl } from "@/lib/errors";
 import { truncateAddress } from "@/lib/helpers";
 import { formatTokenId } from "@/lib/tokenId";
 
@@ -59,7 +59,7 @@ export function ProfileIdentity({
                 )}
               </button>
               <a
-                href={getEtherscanAddressUrl(walletAddress)}
+                href={getExplorerAddressUrl(walletAddress)}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="View wallet on Etherscan"

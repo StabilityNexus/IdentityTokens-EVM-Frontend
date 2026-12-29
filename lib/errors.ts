@@ -1,4 +1,9 @@
-import { decodeErrorResult, toFunctionSelector, type Hex } from "viem";
+import {
+  decodeErrorResult,
+  toFunctionSelector,
+  type Chain,
+  type Hex,
+} from "viem";
 import { IDENTITY_SYSTEM_ABI, PROFILE_SYSTEM_ABI } from "./contracts";
 
 const CONTRACT_ERRORS_ABI = [...IDENTITY_SYSTEM_ABI, ...PROFILE_SYSTEM_ABI];
@@ -305,7 +310,8 @@ export function getEtherscanTxUrl(txHash: string): string {
   return `${ETHERSCAN_BASE_URL}/tx/${txHash}`;
 }
 
-// Returns an Etherscan link for an address
-export function getEtherscanAddressUrl(address: string): string {
-  return `${ETHERSCAN_BASE_URL}/address/${address}`;
+// Returns an explorer link for an address
+export function getExplorerAddressUrl(address: string, chain?: Chain): string {
+  const baseUrl = chain?.blockExplorers?.default.url ?? ETHERSCAN_BASE_URL;
+  return `${baseUrl}/address/${address}`;
 }

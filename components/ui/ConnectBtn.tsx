@@ -6,7 +6,7 @@ import { Check, Copy, ExternalLink, Globe, LogOut } from "lucide-react";
 import { useBalance, useSwitchChain } from "wagmi";
 import { useWalletLink } from "@stability-nexus/walletlink";
 import { CONNECT_BTN_LABEL } from "@/lib/constants";
-import { getEtherscanAddressUrl } from "@/lib/errors";
+import { getExplorerAddressUrl } from "@/lib/errors";
 import { truncateAddress } from "@/lib/helpers";
 import { useConnectModal } from "@/hooks/useConnectModal";
 import { useIsMounted } from "@/hooks/useIsMounted";
@@ -197,7 +197,7 @@ function ConnectBtn() {
           {address && (
             <DropdownMenuItem
               onClick={() =>
-                window.open(getEtherscanAddressUrl(address), "_blank")
+                window.open(getExplorerAddressUrl(address, chain), "_blank")
               }
               className={ITEM_CLASSES}
             >

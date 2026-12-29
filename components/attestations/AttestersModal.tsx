@@ -6,7 +6,7 @@ import { ExternalLink } from "lucide-react";
 import { TokenClaim } from "./TokenClaim";
 import { Modal } from "@/components/ui/Modal";
 import { useAttestersDetailed } from "@/hooks/useIdentityReads";
-import { getEtherscanAddressUrl } from "@/lib/errors";
+import { getExplorerAddressUrl } from "@/lib/errors";
 import {
   AttestationStatus,
   NO_EXPIRY_DURATION,
@@ -191,7 +191,7 @@ function AttesterRow({ attester }: { attester: AttesterView }) {
       </div>
 
       <a
-        href={getEtherscanAddressUrl(wallet)}
+        href={getExplorerAddressUrl(wallet)}
         target="_blank"
         rel="noopener noreferrer"
         className="shrink-0 rounded-lg p-2 text-gray-400 transition-colors hover:bg-white/10 hover:text-white"

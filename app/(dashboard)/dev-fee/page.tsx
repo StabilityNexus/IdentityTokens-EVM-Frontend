@@ -7,7 +7,7 @@ import { useDevFeeConfig, useDevFeesWaiting } from "@/hooks/useIdentityReads";
 import { useDevFeeWrite } from "@/hooks/useIdentityWrites";
 import { TransactionStatus } from "@/components/ui/TransactionStatus";
 import { parseDevFeeInput } from "@/lib/devFee";
-import { getEtherscanAddressUrl } from "@/lib/errors";
+import { getExplorerAddressUrl } from "@/lib/errors";
 import { truncateAddress } from "@/lib/helpers";
 import { TxStatus } from "@/lib/types";
 import { useIsMounted } from "@/hooks/useIsMounted";
@@ -329,7 +329,7 @@ function AddressLink({ address }: { address?: `0x${string}` }) {
   if (!address) return <>…</>;
   return (
     <a
-      href={getEtherscanAddressUrl(address)}
+      href={getExplorerAddressUrl(address)}
       target="_blank"
       rel="noopener noreferrer"
       className="font-mono text-sm break-all text-brand-blue-link underline-offset-2 hover:underline"

@@ -212,7 +212,6 @@ Stack includes:
 - Wagmi
 - Viem
 - WalletLink
-- MetaMask SDK
 - React Query
 
 Ensure:

@@ -130,6 +130,7 @@ const CONTRACT_ERROR_MESSAGES: Record<string, string> = {
   AlreadyMintedProfile: "You already have a profile.",
   RecipientAlreadyHasProfile:
     "The receiving wallet already has a profile. It has to move that profile to another wallet or burn it first.",
+  RecipientHasNoRoot: "The recipient needs an identity first.",
   NoPendingProfileTransfer:
     "This profile transfer is no longer open. It was accepted or cancelled, or the profile was burned.",
   NotPendingProfileRecipient:

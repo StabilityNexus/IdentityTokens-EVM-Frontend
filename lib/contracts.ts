@@ -2088,6 +2088,11 @@ export const IDENTITY_SYSTEM_ABI = [
   },
   {
     type: "error",
+    name: "RecipientHasNoRoot",
+    inputs: [],
+  },
+  {
+    type: "error",
     name: "RootDeactivated",
     inputs: [],
   },

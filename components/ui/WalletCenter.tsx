@@ -19,7 +19,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./dropdown-menu";
-import { getEtherscanAddressUrl } from "@/lib/errors";
+import { getExplorerAddressUrl } from "@/lib/errors";
 import { TOUR_TARGETS } from "@/lib/tour";
 import { truncateAddress } from "@/lib/helpers";
 import { useConnectModal } from "@/hooks/useConnectModal";
@@ -181,7 +181,7 @@ export function WalletCenter() {
         {address && (
           <DropdownMenuItem
             onClick={() =>
-              window.open(getEtherscanAddressUrl(address), "_blank")
+              window.open(getExplorerAddressUrl(address, chain), "_blank")
             }
             className={ITEM_CLASSES}
           >

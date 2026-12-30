@@ -174,13 +174,6 @@ assert.deepEqual(
   ),
   []
 );
-assert.deepEqual(
-  diffLinks(chainLinks, [
-    ...rows,
-    { label: "Blog", url: "example.com", index: -1 },
-  ]),
-  [{ index: 3, label: "Blog", url: "https://example.com" }]
-);
 
 // Existing legacy scheme-less links are not rewritten when untouched or relabeled.
 const legacyLinks = [{ label: "Blog", url: "example.com" }];
@@ -192,6 +185,24 @@ assert.deepEqual(
 assert.deepEqual(
   diffLinks(legacyLinks, [{ label: "Blog", url: "other.example", index: 0 }]),
   [{ index: 0, label: "Blog", url: "https://other.example" }]
+);
+
+// A new row reusing a removed legacy row's slot is still normalized.
+assert.deepEqual(
+  diffLinks(legacyLinks, [{ label: "Site", url: "example.com", index: -1 }]),
+  [{ index: 0, label: "Site", url: "https://example.com" }]
+);
+// Preserve explicit non-HTTP schemes defensively, while host:port gets HTTPS.
+assert.deepEqual(
+  diffLinks(
+    [],
+    [{ label: "Email", url: "mailto:person@example.com", index: -1 }]
+  ),
+  [{ index: 0, label: "Email", url: "mailto:person@example.com" }]
+);
+assert.deepEqual(
+  diffLinks([], [{ label: "Site", url: "example.com:8080", index: -1 }]),
+  [{ index: 0, label: "Site", url: "https://example.com:8080" }]
 );
 
 console.log("profileData checks passed");

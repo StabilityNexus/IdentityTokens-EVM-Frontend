@@ -160,4 +160,38 @@ assert.deepEqual(
   [{ index: 0, label: "Blog", url: "https://blog.dev" }]
 );
 
+// New scheme-less custom links use HTTPS in the create transaction.
+assert.deepEqual(
+  diffLinks([], [{ label: "Blog", url: "example.com", index: -1 }]),
+  [{ index: 0, label: "Blog", url: "https://example.com" }]
+);
+
+// Edit uses the same normalization; an equivalent HTTPS URL is no change.
+assert.deepEqual(
+  diffLinks(
+    [{ label: "Blog", url: "https://example.com" }],
+    [{ label: "Blog", url: "example.com", index: 0 }]
+  ),
+  []
+);
+assert.deepEqual(
+  diffLinks(chainLinks, [
+    ...rows,
+    { label: "Blog", url: "example.com", index: -1 },
+  ]),
+  [{ index: 3, label: "Blog", url: "https://example.com" }]
+);
+
+// Existing legacy scheme-less links are not rewritten when untouched or relabeled.
+const legacyLinks = [{ label: "Blog", url: "example.com" }];
+assert.deepEqual(diffLinks(legacyLinks, linksFromChain(legacyLinks)), []);
+assert.deepEqual(
+  diffLinks(legacyLinks, [{ label: "Site", url: "example.com", index: 0 }]),
+  [{ index: 0, label: "Site", url: "example.com" }]
+);
+assert.deepEqual(
+  diffLinks(legacyLinks, [{ label: "Blog", url: "other.example", index: 0 }]),
+  [{ index: 0, label: "Blog", url: "https://other.example" }]
+);
+
 console.log("profileData checks passed");

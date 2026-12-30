@@ -141,8 +141,13 @@ export function diffLinks(
   const end = Math.max(saved, ...[...wanted.keys()].map((index) => index + 1));
   const links: LinkUpdate[] = [];
   for (let index = 0; index < end; index++) {
-    const next = wanted.get(index) ?? EMPTY_LINK;
+    const requested = wanted.get(index) ?? EMPTY_LINK;
     const current = chainLinks[index] ?? EMPTY_LINK;
+    // Preserve an unchanged legacy URL, but normalise newly entered URLs.
+    const next =
+      requested.url === current.url
+        ? requested
+        : { ...requested, url: normalizeWebsite(requested.url) };
     if (next.label !== current.label || next.url !== current.url) {
       links.push({ index, ...next });
     }

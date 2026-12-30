@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useId } from "react";
 import { LinkIcon, Plus, Trash2 } from "lucide-react";
 import {
   CustomLink,
@@ -43,6 +43,7 @@ export function CustomLinksField({
   disabled = false,
   className,
 }: CustomLinksFieldProps) {
+  const fieldId = useId();
   const updateRow = (position: number, patch: Partial<CustomLink>) => {
     onChange(
       links.map((link, i) => (i === position ? { ...link, ...patch } : link))
@@ -84,6 +85,11 @@ export function CustomLinksField({
         <div className="flex flex-col gap-2.5">
           {links.map((link, position) => {
             const error = customLinkError(link);
+            const urlResult = validateWebsite(link.url);
+            const message =
+              error ??
+              (urlResult.status === "warning" ? urlResult.message : undefined);
+            const messageId = `${fieldId}-${link.index}-message`;
 
             return (
               <div key={link.index} className="flex flex-col gap-1">
@@ -109,7 +115,8 @@ export function CustomLinksField({
                   >
                     <LinkIcon size={14} className="shrink-0 text-gray-500" />
                     <input
-                      type="url"
+                      type="text"
+                      inputMode="url"
                       value={link.url}
                       onChange={(event) =>
                         updateRow(position, { url: event.target.value })
@@ -119,6 +126,7 @@ export function CustomLinksField({
                       disabled={disabled}
                       aria-label={`Custom link ${position + 1} URL`}
                       aria-invalid={!!error}
+                      aria-describedby={message ? messageId : undefined}
                       className="w-full min-w-0 bg-transparent py-2.5 font-utsaha text-sm text-white placeholder-gray-600 focus:outline-none"
                     />
                   </div>
@@ -134,9 +142,15 @@ export function CustomLinksField({
                   </button>
                 </div>
 
-                {error && (
-                  <span className="pl-1 font-utsaha text-xs text-red-400">
-                    {error}
+                {message && (
+                  <span
+                    id={messageId}
+                    className={cn(
+                      "pl-1 font-utsaha text-xs",
+                      error ? "text-red-400" : "text-amber-400"
+                    )}
+                  >
+                    {message}
                   </span>
                 )}
               </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useChainId } from "wagmi";
 import IDMetrics from "./IDMetrics";
 import Metrics from "./Metrics";
 import { WhoAttested } from "@/components/attestations/WhoAttested";
@@ -18,6 +19,8 @@ const DashboardMetrics: React.FC<DashboardMetricsProps> = ({
   socials,
   className = "",
 }) => {
+  const chainId = useChainId();
+
   return (
     <div
       className={`flex flex-col gap-6 px-4 pt-9 sm:px-6 md:pr-14 md:pl-10 ${className}`}
@@ -38,7 +41,14 @@ const DashboardMetrics: React.FC<DashboardMetricsProps> = ({
 
         {/* Who attested takes ~40% */}
         <div className="w-full min-w-0 lg:flex-1">
-          <WhoAttested variant="dashboard" {...whoAttested} />
+          {/* Keyed so another wallet or chain starts fresh on Received. */}
+          <WhoAttested
+            key={`${chainId}:${rootId}`}
+            variant="dashboard"
+            rootId={rootId}
+            isOwn={isOwn}
+            {...whoAttested}
+          />
         </div>
       </div>
 

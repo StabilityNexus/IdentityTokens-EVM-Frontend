@@ -11,6 +11,7 @@ import {
   hasUnchangedLinkUrl,
 } from "@/lib/profileData";
 import { validateWebsite } from "@/lib/validation";
+import { CUSTOM_LINK_MESSAGES } from "@/lib/messages/customLinks";
 import type { ProfileLink } from "@/lib/types.responses";
 import { cn } from "@/lib/utils";
 
@@ -27,7 +28,7 @@ export function customLinkError(
 ): string | undefined {
   const unchanged = hasUnchangedLinkUrl(link, savedLinks);
   if (!unchanged && hasNonHttpScheme(link.url))
-    return "Use an http or https URL.";
+    return CUSTOM_LINK_MESSAGES.nonHttpScheme;
   const urlResult =
     !unchanged && link.url ? validateWebsite(link.url) : undefined;
   if (urlResult?.status === "invalid") return urlResult.message;
@@ -106,7 +107,7 @@ export function CustomLinksField({
               error ??
               (urlResult.status === "warning"
                 ? unchanged
-                  ? "This saved link will remain unchanged."
+                  ? CUSTOM_LINK_MESSAGES.savedLinkUnchanged
                   : urlResult.message
                 : undefined);
             const messageId = `${fieldId}-${link.index}-message`;

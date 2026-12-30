@@ -7,12 +7,8 @@ import {
   MAX_LINK_LABEL_LENGTH,
   MAX_LINK_URL_LENGTH,
   nextLinkKey,
-  hasNonHttpScheme,
-  hasUnchangedLinkUrl,
 } from "@/lib/profileData";
 import { validateWebsite } from "@/lib/validation";
-import { CUSTOM_LINK_MESSAGES } from "@/lib/messages/customLinks";
-import type { ProfileLink } from "@/lib/types.responses";
 import { cn } from "@/lib/utils";
 
 /**
@@ -22,31 +18,20 @@ import { cn } from "@/lib/utils";
  * renders, rather than duplicating it or reporting validity back up through a
  * callback and an effect.
  */
-export function customLinkError(
-  link: CustomLink,
-  savedLinks: readonly ProfileLink[] = []
-): string | undefined {
-  const unchanged = hasUnchangedLinkUrl(link, savedLinks);
-  if (!unchanged && hasNonHttpScheme(link.url))
-    return CUSTOM_LINK_MESSAGES.nonHttpScheme;
-  const urlResult =
-    !unchanged && link.url ? validateWebsite(link.url) : undefined;
+export function customLinkError(link: CustomLink): string | undefined {
+  const urlResult = link.url ? validateWebsite(link.url) : undefined;
   if (urlResult?.status === "invalid") return urlResult.message;
   if (!link.label.trim() && link.url.trim()) return "Give this link a name.";
   return undefined;
 }
 
 /** True when any row is showing an error and submission should be blocked. */
-export function hasCustomLinkError(
-  links: CustomLink[],
-  savedLinks: readonly ProfileLink[] = []
-): boolean {
-  return links.some((link) => customLinkError(link, savedLinks) !== undefined);
+export function hasCustomLinkError(links: CustomLink[]): boolean {
+  return links.some((link) => customLinkError(link) !== undefined);
 }
 
 interface CustomLinksFieldProps {
   links: CustomLink[];
-  savedLinks?: readonly ProfileLink[];
   onChange: (links: CustomLink[]) => void;
   disabled?: boolean;
   className?: string;
@@ -54,7 +39,6 @@ interface CustomLinksFieldProps {
 
 export function CustomLinksField({
   links,
-  savedLinks = [],
   onChange,
   disabled = false,
   className,
@@ -100,15 +84,12 @@ export function CustomLinksField({
       ) : (
         <div className="flex flex-col gap-2.5">
           {links.map((link, position) => {
-            const error = customLinkError(link, savedLinks);
-            const unchanged = hasUnchangedLinkUrl(link, savedLinks);
+            const error = customLinkError(link);
             const urlResult = validateWebsite(link.url);
             const message =
               error ??
               (urlResult.status === "warning"
-                ? unchanged
-                  ? CUSTOM_LINK_MESSAGES.savedLinkUnchanged
-                  : urlResult.message
+                ? "Missing protocol — HTTPS is added to new or changed URLs."
                 : undefined);
             const messageId = `${fieldId}-${link.index}-message`;
 

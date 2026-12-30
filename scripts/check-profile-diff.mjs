@@ -192,14 +192,6 @@ assert.deepEqual(
   diffLinks(legacyLinks, [{ label: "Site", url: "example.com", index: -1 }]),
   [{ index: 0, label: "Site", url: "https://example.com" }]
 );
-// Preserve explicit non-HTTP schemes defensively, while host:port gets HTTPS.
-assert.deepEqual(
-  diffLinks(
-    [],
-    [{ label: "Email", url: "mailto:person@example.com", index: -1 }]
-  ),
-  [{ index: 0, label: "Email", url: "mailto:person@example.com" }]
-);
 assert.deepEqual(
   diffLinks([], [{ label: "Site", url: "example.com:8080", index: -1 }]),
   [{ index: 0, label: "Site", url: "https://example.com:8080" }]

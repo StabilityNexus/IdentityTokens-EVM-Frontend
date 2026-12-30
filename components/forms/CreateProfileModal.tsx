@@ -116,7 +116,7 @@ export function CreateProfileModal({
   // dead link on-chain.
   const hasBlockingError =
     Object.values(results).some((result) => result.status === "invalid") ||
-    hasCustomLinkError(customLinks, edit?.links);
+    hasCustomLinkError(customLinks);
   const isMissingRequired =
     !formData.name.trim() || (!isEdit && usernameResult.status !== "valid");
 
@@ -505,7 +505,6 @@ export function CreateProfileModal({
 
             <CustomLinksField
               links={customLinks}
-              savedLinks={edit?.links}
               onChange={setCustomLinks}
               disabled={isSubmitting}
             />

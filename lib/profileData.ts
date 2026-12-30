@@ -93,31 +93,6 @@ export function normalizeProfile(
   };
 }
 
-/** Whether a custom link has an explicit non-HTTP scheme, rather than a host and port. */
-export function hasNonHttpScheme(value: string): boolean {
-  const url = value.trim();
-  if (/^https?:\/\//i.test(url)) return false;
-  if (
-    /^(?:localhost|(?:[a-z0-9-]+\.)+[a-z0-9-]+|\[[0-9a-f:.]+\]):\d+(?:[/?#]|$)/i.test(
-      url
-    )
-  )
-    return false;
-  return /^[a-z][a-z0-9+.-]*:/i.test(url);
-}
-
-/** A row keeps its original URL only when it is the same saved row. */
-export function hasUnchangedLinkUrl(
-  row: CustomLink,
-  saved: readonly ProfileLink[]
-): boolean {
-  return (
-    row.index >= 0 &&
-    saved[row.index] !== undefined &&
-    row.url.trim() === saved[row.index].url
-  );
-}
-
 /** A row without a URL is an empty link, whatever its label says. */
 function normalizeLink(link: { label: string; url: string }): ProfileLink {
   const url = link.url.trim();
@@ -149,15 +124,17 @@ export function diffLinks(
 ): LinkUpdate[] {
   const saved = chainLinks.length;
   const wanted = new Map<number, ProfileLink>();
-  const retained = new Set<number>();
   const added: ProfileLink[] = [];
   for (const row of rows) {
     const link = normalizeLink(row);
     if (!link.url) continue;
-    if (row.index >= 0 && row.index < saved) {
-      wanted.set(row.index, link);
-      retained.add(row.index);
-    } else added.push(link);
+    const isSaved = row.index >= 0 && row.index < saved;
+    const url =
+      isSaved && link.url === chainLinks[row.index].url
+        ? link.url
+        : normalizeWebsite(link.url);
+    if (isSaved) wanted.set(row.index, { ...link, url });
+    else added.push({ ...link, url });
   }
 
   let free = 0;
@@ -169,14 +146,8 @@ export function diffLinks(
   const end = Math.max(saved, ...[...wanted.keys()].map((index) => index + 1));
   const links: LinkUpdate[] = [];
   for (let index = 0; index < end; index++) {
-    const requested = wanted.get(index) ?? EMPTY_LINK;
+    const next = wanted.get(index) ?? EMPTY_LINK;
     const current = chainLinks[index] ?? EMPTY_LINK;
-    // Preserve an unchanged legacy URL, but normalise newly entered URLs.
-    const next =
-      (retained.has(index) && requested.url === current.url) ||
-      hasNonHttpScheme(requested.url)
-        ? requested
-        : { ...requested, url: normalizeWebsite(requested.url) };
     if (next.label !== current.label || next.url !== current.url) {
       links.push({ index, ...next });
     }

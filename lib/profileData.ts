@@ -128,8 +128,13 @@ export function diffLinks(
   for (const row of rows) {
     const link = normalizeLink(row);
     if (!link.url) continue;
-    if (row.index >= 0 && row.index < saved) wanted.set(row.index, link);
-    else added.push(link);
+    const isSaved = row.index >= 0 && row.index < saved;
+    const url =
+      isSaved && link.url === chainLinks[row.index].url
+        ? link.url
+        : normalizeWebsite(link.url);
+    if (isSaved) wanted.set(row.index, { ...link, url });
+    else added.push({ ...link, url });
   }
 
   let free = 0;

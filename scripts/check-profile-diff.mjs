@@ -160,4 +160,41 @@ assert.deepEqual(
   [{ index: 0, label: "Blog", url: "https://blog.dev" }]
 );
 
+// New scheme-less custom links use HTTPS in the create transaction.
+assert.deepEqual(
+  diffLinks([], [{ label: "Blog", url: "example.com", index: -1 }]),
+  [{ index: 0, label: "Blog", url: "https://example.com" }]
+);
+
+// Edit uses the same normalization; an equivalent HTTPS URL is no change.
+assert.deepEqual(
+  diffLinks(
+    [{ label: "Blog", url: "https://example.com" }],
+    [{ label: "Blog", url: "example.com", index: 0 }]
+  ),
+  []
+);
+
+// Existing legacy scheme-less links are not rewritten when untouched or relabeled.
+const legacyLinks = [{ label: "Blog", url: "example.com" }];
+assert.deepEqual(diffLinks(legacyLinks, linksFromChain(legacyLinks)), []);
+assert.deepEqual(
+  diffLinks(legacyLinks, [{ label: "Site", url: "example.com", index: 0 }]),
+  [{ index: 0, label: "Site", url: "example.com" }]
+);
+assert.deepEqual(
+  diffLinks(legacyLinks, [{ label: "Blog", url: "other.example", index: 0 }]),
+  [{ index: 0, label: "Blog", url: "https://other.example" }]
+);
+
+// A new row reusing a removed legacy row's slot is still normalized.
+assert.deepEqual(
+  diffLinks(legacyLinks, [{ label: "Site", url: "example.com", index: -1 }]),
+  [{ index: 0, label: "Site", url: "https://example.com" }]
+);
+assert.deepEqual(
+  diffLinks([], [{ label: "Site", url: "example.com:8080", index: -1 }]),
+  [{ index: 0, label: "Site", url: "https://example.com:8080" }]
+);
+
 console.log("profileData checks passed");

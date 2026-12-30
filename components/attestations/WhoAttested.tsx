@@ -77,13 +77,9 @@ export function WhoAttested({
   const { rows, gap, viewAll } = VARIANTS[variant];
   const shown = attesters.filter(isActive).slice(0, rows);
   const people = countActiveAttesters(attesters);
-  const title = isGiven
-    ? given.given.length > 0
-      ? `Attested · ${given.given.length}`
-      : "Attested"
-    : people > 0
-      ? `Who attested · ${people}`
-      : "Who attested";
+  const label = isGiven ? "Attested" : "Who attested";
+  const count = isGiven ? given.given.length : people;
+  const title = count > 0 ? `${label} · ${count}` : label;
   const hasMore = isGiven
     ? given.given.length > rows
     : attesters.length > shown.length;
@@ -363,6 +359,7 @@ function GivenList({
   onCloseList: () => void;
 }) {
   const titleId = useId();
+  const { rows: maxRows, gap } = VARIANTS.dashboard;
   const revoke = useRevokeAttestation();
   const [confirming, setConfirming] = useState<GivenAttestation | null>(null);
   const [revoking, setRevoking] = useState<GivenAttestation | null>(null);
@@ -384,11 +381,12 @@ function GivenList({
 
   const renderRows = (rows: GivenAttestation[], className?: string) =>
     isLoading ? (
-      <div className="flex flex-col gap-1.5">
-        {Array.from({ length: VARIANTS.dashboard.rows }, (_, i) => (
+      <div className="flex flex-col" style={{ gap }}>
+        {Array.from({ length: maxRows }, (_, i) => (
           <div
             key={i}
-            className="h-[54px] rounded-xl bg-white/5 motion-safe:animate-pulse"
+            className="rounded-xl bg-white/5 motion-safe:animate-pulse"
+            style={{ height: ROW_PX }}
           />
         ))}
       </div>
@@ -415,7 +413,7 @@ function GivenList({
         </p>
       </div>
     ) : (
-      <ul className={cn("flex flex-col gap-1.5", className)}>
+      <ul className={cn("flex flex-col", className)} style={{ gap }}>
         {rows.map((row) => (
           <GivenRow
             key={String(row.tokenId)}
@@ -439,9 +437,10 @@ function GivenList({
   return (
     <>
       <div
-        className={cn("flex min-h-[174px] flex-1 flex-col", hidden && "hidden")}
+        className={cn("flex flex-1 flex-col", hidden && "hidden")}
+        style={{ minHeight: maxRows * ROW_PX + (maxRows - 1) * gap }}
       >
-        {renderRows(given.slice(0, VARIANTS.dashboard.rows))}
+        {renderRows(given.slice(0, maxRows))}
       </div>
 
       {/* Hidden while confirming: every open Modal reacts to Escape and Tab. */}
@@ -491,7 +490,10 @@ function GivenRow({
   const tokenId = formatTokenId(row.tokenId);
 
   return (
-    <li className="flex h-[54px] shrink-0 items-center justify-between gap-3 rounded-xl border border-white/8 bg-white/[0.03] px-3.5">
+    <li
+      className="flex shrink-0 items-center justify-between gap-3 rounded-xl border border-white/8 bg-white/[0.03] px-3.5"
+      style={{ height: ROW_PX }}
+    >
       <div className="min-w-0 flex-1 font-utsaha text-xs text-gray-400">
         <Link
           href={tokenHref(row.tokenId)}

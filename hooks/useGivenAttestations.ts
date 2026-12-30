@@ -34,10 +34,13 @@ export function useGivenAttestations(rootId: bigint | undefined) {
     query: { enabled: !!rootId && !!identity },
   });
 
-  const ids = tokenIds.data?.length ? tokenIds.data : undefined;
+  const ids = tokenIds.data;
   const details = useMultipleTokenDetails(ids);
   const owners = useMultipleTokenOwners(ids);
-  const attesters = useMultipleAttesters(ids);
+  const attesters = useMultipleAttesters(ids, {
+    activeOnly: true,
+    until: rootId,
+  });
 
   // Revoked here, so gone at once even if the refresh fails or is out of date.
   const [revokedKeys, setRevokedKeys] = useState<string[]>([]);
@@ -56,7 +59,7 @@ export function useGivenAttestations(rootId: bigint | undefined) {
       const owner = owners.data?.[i];
       return {
         tokenId,
-        // Empty when the read failed; the row then shows the token id.
+        // When empty, the row shows the token id.
         name:
           detail?.status === "success"
             ? (detail.result as TokenTuple)[2].trim()
@@ -84,18 +87,26 @@ export function useGivenAttestations(rootId: bigint | undefined) {
     return () => clearTimeout(timer);
   }, [nextExpiry, tick]);
 
-  // A missing name or holder has a fallback; without these two there is no list.
-  const failed = [tokenIds, attesters].find((read) => read.isError);
+  // Batch reads report a failed entry inside `data`, not through `isError`.
+  const failedReads = [
+    ...[tokenIds, attesters].filter((read) => read.isError),
+    ...[details, owners].filter(
+      (read) =>
+        read.isError || read.data?.some((entry) => entry.status === "failure")
+    ),
+  ];
 
   return {
     given,
     isLoading:
       [tokenIds, details, owners, attesters].some((read) => read.isLoading) ||
-      !!failed?.isFetching,
-    isError: !!failed,
+      failedReads.some((read) => read.isFetching),
+    isError: failedReads.length > 0,
     markRevoked,
     refetch: tokenIds.refetch,
-    retry: () => failed?.refetch(),
+    // The ids too: a token burned since would keep failing.
+    retry: () =>
+      new Set([tokenIds, ...failedReads]).forEach((read) => read.refetch()),
   };
 }
 

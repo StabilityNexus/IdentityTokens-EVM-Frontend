@@ -1,6 +1,6 @@
 import { maxUint256 } from "viem";
 import { TokenAttester, TokenListVariant, TokenCardVariant } from "@/lib/types";
-import { Attestation, AttesterView } from "@/lib/types.responses";
+import type { Attestation, AttesterView } from "@/lib/types.responses";
 
 /**
  * Duration sent to `attestToken` for an attestation that never expires. The

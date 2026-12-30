@@ -445,8 +445,15 @@ const ATTESTERS_PAGE = 50n;
  * Every attestation on each token, revoked and expired included, in
  * `tokenIds` order. Read in bounded pages so no call can pass the RPC's
  * eth_call gas cap: each round is one multicall for every unfinished token.
+ *
+ * `activeOnly` leaves out revoked and expired ones. `until` is an attester's
+ * token id: a token's paging stops at the page that holds its attestation, so
+ * later ones are missing from the result.
  */
-export function useMultipleAttesters(tokenIds: readonly bigint[] | undefined) {
+export function useMultipleAttesters(
+  tokenIds: readonly bigint[] | undefined,
+  { activeOnly = false, until }: { activeOnly?: boolean; until?: bigint } = {}
+) {
   const client = usePublicClient();
   const identity = useIdentitySystemAddress();
 
@@ -456,6 +463,8 @@ export function useMultipleAttesters(tokenIds: readonly bigint[] | undefined) {
       client?.chain.id,
       identity,
       tokenIds?.map(String),
+      activeOnly,
+      until?.toString(),
     ],
     enabled: !!client && !!identity && !!tokenIds && tokenIds.length > 0,
     queryFn: async () => {
@@ -474,7 +483,7 @@ export function useMultipleAttesters(tokenIds: readonly bigint[] | undefined) {
             functionName: "getAttestersDetailed" as const,
             args: [
               tokenIds[i],
-              false,
+              activeOnly,
               BigInt(views[i].length),
               ATTESTERS_PAGE,
             ] as const,
@@ -483,6 +492,12 @@ export function useMultipleAttesters(tokenIds: readonly bigint[] | undefined) {
         open = open.filter((i, k) => {
           const [page, total] = pages[k];
           views[i].push(...page);
+          if (
+            until !== undefined &&
+            page.some((view) => view.attestation.attesterTokenId === until)
+          ) {
+            return false;
+          }
           return page.length > 0 && BigInt(views[i].length) < total;
         });
       }

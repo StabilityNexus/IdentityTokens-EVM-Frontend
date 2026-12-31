@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAccount } from "wagmi";
 import { TokenClaim } from "@/components/attestations/TokenClaim";
 import { AttestModal } from "@/components/forms/AttestModal";
@@ -32,6 +33,7 @@ export function TokenActions({
   );
   const revoke = useRevokeAttestation();
   const flag = useFlagToken();
+  const queryClient = useQueryClient();
   const [isAttestOpen, setIsAttestOpen] = useState(false);
   const [confirming, setConfirming] = useState<"revoke" | "flag" | null>(null);
 
@@ -39,6 +41,13 @@ export function TokenActions({
     if (!revoke.isSuccess) return;
     refetchAttested();
   }, [revoke.isSuccess, refetchAttested]);
+
+  useEffect(() => {
+    if (!flag.isSuccess) return;
+    // Single reads (modal, searched token) and batched reads (card lists).
+    queryClient.invalidateQueries({ queryKey: ["readContract"] });
+    queryClient.invalidateQueries({ queryKey: ["readContracts"] });
+  }, [flag.isSuccess, queryClient]);
 
   const isOwner =
     !!address && !!owner && address.toLowerCase() === owner.toLowerCase();

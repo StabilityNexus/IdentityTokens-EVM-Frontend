@@ -6,6 +6,7 @@ import { useAttestToken } from "@/hooks/useIdentityWrites";
 import { useIdentityGate } from "@/hooks/useIdentityGate";
 import { useTokenDetail, useTokenOwner } from "@/hooks/useIdentityReads";
 import { AttestModalProps, TxStatus } from "@/lib/types";
+import { tokenFlag } from "@/lib/tokenFlags";
 import { formatTokenId } from "@/lib/tokenId";
 import { NO_EXPIRY_DURATION } from "@/lib/helpers";
 import { TokenClaim } from "@/components/attestations/TokenClaim";
@@ -41,6 +42,7 @@ export function AttestModal({
   const { data: ownerAddress } = useTokenOwner(tokenId);
   // The same cached read TokenClaim shows: no attesting an unseen claim.
   const { data: token } = useTokenDetail(tokenId);
+  const flag = token && tokenFlag(token[10], token[11]);
 
   const attestToken = useAttestToken();
 
@@ -123,6 +125,14 @@ export function AttestModal({
     >
       <form className="flex flex-col gap-5" onSubmit={handleSubmit}>
         <TokenClaim tokenId={tokenId} />
+
+        {flag && (
+          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-center font-utsaha text-sm text-amber-400">
+            {flag.auto
+              ? "⚠️ This token was flagged automatically because many of its attestations were revoked."
+              : `⚠️ ${token[11]} ${token[11] === 1n ? "person" : "people"} flagged this token as untrustworthy.`}
+          </div>
+        )}
 
         {/* Duration presets */}
         <div

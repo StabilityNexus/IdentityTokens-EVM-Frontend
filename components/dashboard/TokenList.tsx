@@ -42,6 +42,7 @@ export function TokenList({
               type={token.type}
               expiresIn={token.expiresIn}
               attestations={token.attestations}
+              flag={token.flag}
               onViewAll={onViewAll ? () => onViewAll(token.tokenId) : undefined}
               readOnly={readOnly}
               owner={token.owner}

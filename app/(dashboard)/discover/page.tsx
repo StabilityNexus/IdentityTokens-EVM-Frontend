@@ -20,6 +20,7 @@ import {
   useRootIdentityView,
 } from "@/hooks/useIdentityReads";
 import { formatExpiry, truncateAddress } from "@/lib/helpers";
+import { tokenFlag } from "@/lib/tokenFlags";
 import { formatTokenId, parseTokenId, tokenTypeOf } from "@/lib/tokenId";
 import { TOKEN_TYPE } from "@/lib/types";
 import { validateUsername } from "@/lib/validation";
@@ -176,6 +177,7 @@ function SearchedToken({
       type: tokenType,
       expiresIn: formatExpiry(validUntil),
       attestations: attestCount,
+      flag: tokenFlag(tokenTuple[10], tokenTuple[11]),
       owner: owner as string | undefined,
     },
   ];
@@ -238,6 +240,7 @@ function RecentTokensFeed({
             attestResult?.status === "success"
               ? Number(attestResult.result)
               : 0,
+          flag: tokenFlag(token[10], token[11]),
           owner,
         };
       });

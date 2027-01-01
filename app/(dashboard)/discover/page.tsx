@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Check, ChevronDown } from "lucide-react";
@@ -38,6 +38,18 @@ import { TOKEN_TYPE } from "@/lib/types";
 import { validateUsername } from "@/lib/validation";
 
 type SortOption = "newest" | "most-attested" | "expiring-soon";
+
+interface RecentTokenRow {
+  tokenId: string;
+  name: string;
+  type: string;
+  isProfile: boolean;
+  createdAt: bigint;
+  validUntil: bigint;
+  expiresIn: string;
+  attestations: number;
+  owner: string | undefined;
+}
 
 const PRESET_TYPE_VALUES = new Set<string>(
   CREDENTIAL_TYPE_OPTIONS.map((option) => option.value)
@@ -246,9 +258,15 @@ function RecentTokensFeed({
   const { data: attestationCounts } = useMultipleAttestationCounts(ids);
   const { data: tokenOwners } = useMultipleTokenOwners(ids);
 
+  // Retain previously resolved records by token ID while an expanded "Load more"
+  // window is fetching so cards and controls stay visible.
+  const [retainedById, setRetainedById] = useState<
+    Record<string, RecentTokenRow>
+  >({});
+
   // Burned ids read back zeroed and drop out.
-  const allTokens = useMemo(() => {
-    if (!ids || !tokenDetails) return [];
+  const resolvedTokens = useMemo<RecentTokenRow[] | null>(() => {
+    if (!ids || !tokenDetails) return null;
 
     return ids
       .map((id, i) => {
@@ -289,6 +307,25 @@ function RecentTokensFeed({
       });
   }, [ids, tokenDetails, attestationCounts, tokenOwners]);
 
+  useEffect(() => {
+    if (!resolvedTokens) return;
+    setRetainedById((prev) => {
+      const next = { ...prev };
+      for (const row of resolvedTokens) {
+        next[row.tokenId] = row;
+      }
+      return next;
+    });
+  }, [resolvedTokens]);
+
+  const allTokens = useMemo(() => {
+    if (resolvedTokens) return resolvedTokens;
+    if (!ids) return [];
+    return ids
+      .map((id) => retainedById[formatTokenId(id)])
+      .filter((row): row is RecentTokenRow => row !== undefined);
+  }, [resolvedTokens, ids, retainedById]);
+
   const tokenData = useMemo(() => {
     const filtered = allTokens.filter((token) => {
       if (typeFilter === "all") return true;
@@ -325,7 +362,7 @@ function RecentTokensFeed({
     return <SearchLoading label="Loading recent tokens…" />;
   }
 
-  if (allTokens.length === 0) {
+  if (allTokens.length === 0 && !hasMore) {
     return (
       <SearchMessage
         title="No recent tokens found"
@@ -411,7 +448,11 @@ function RecentTokensFeed({
       tokens={tokenData}
       headerRight={headerRight}
       toolbar={toolbar}
-      emptyMessage="No tokens match this filter."
+      emptyMessage={
+        isFiltered
+          ? "No tokens match this filter."
+          : "No live tokens in this batch."
+      }
       emptyAction={
         isFiltered ? (
           <button

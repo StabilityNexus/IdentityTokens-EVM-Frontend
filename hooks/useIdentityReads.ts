@@ -529,12 +529,16 @@ export function useMultipleTokenOwners(
 }
 
 const RECENT_TYPES = [TOKEN_TYPE.SUB, TOKEN_TYPE.PROFILE] as const;
-const RECENT_PER_TYPE = 20n;
+export const RECENT_PAGE_SIZE = 20n;
 
 // Newest ids per type from the minted counters; burned ids included, callers drop them
-export function useRecentTokens() {
+export function useRecentTokens(limit: bigint = RECENT_PAGE_SIZE) {
   const identity = useIdentitySystemAddress();
-  const { data: counts, isLoading } = useReadContracts({
+  const {
+    data: counts,
+    isLoading,
+    isFetching,
+  } = useReadContracts({
     contracts: identity
       ? RECENT_TYPES.map((type) => ({
           address: identity,
@@ -546,21 +550,23 @@ export function useRecentTokens() {
     query: { enabled: !!identity },
   });
 
-  const tokenIds = useMemo(() => {
+  const { tokenIds, hasMore } = useMemo(() => {
     const ids: bigint[] = [];
+    let more = false;
     RECENT_TYPES.forEach((type, i) => {
       const result = counts?.[i];
       const minted = result?.status === "success" ? result.result : 0n;
+      if (minted > limit) more = true;
       for (
         let serial = minted;
-        serial > 0n && serial > minted - RECENT_PER_TYPE;
+        serial > 0n && serial > minted - limit;
         serial--
       ) {
         ids.push(tokenIdFor(type, serial));
       }
     });
-    return ids;
-  }, [counts]);
+    return { tokenIds: ids, hasMore: more };
+  }, [counts, limit]);
 
-  return { data: tokenIds, isLoading };
+  return { data: tokenIds, isLoading, isFetching, hasMore };
 }

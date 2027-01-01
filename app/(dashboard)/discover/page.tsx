@@ -3,11 +3,19 @@
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { Check, ChevronDown } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { TokenList } from "@/components/dashboard/TokenList";
 import { AttestersModal } from "@/components/attestations/AttestersModal";
 import { useIdentityGate } from "@/hooks/useIdentityGate";
 import type { TokenTuple } from "@/hooks/useWalletTokenList";
 import {
+  RECENT_PAGE_SIZE,
   useTokenDetail,
   useActiveAttestationCount,
   useTokenOwner,
@@ -19,10 +27,34 @@ import {
   useResolveUsername,
   useRootIdentityView,
 } from "@/hooks/useIdentityReads";
-import { formatExpiry, truncateAddress } from "@/lib/helpers";
+import { CREDENTIAL_TYPE_OPTIONS } from "@/lib/credentialType";
+import {
+  NO_EXPIRY_DURATION,
+  formatExpiry,
+  truncateAddress,
+} from "@/lib/helpers";
 import { formatTokenId, parseTokenId, tokenTypeOf } from "@/lib/tokenId";
 import { TOKEN_TYPE } from "@/lib/types";
 import { validateUsername } from "@/lib/validation";
+
+type SortOption = "newest" | "most-attested" | "expiring-soon";
+
+const PRESET_TYPE_VALUES = new Set<string>(
+  CREDENTIAL_TYPE_OPTIONS.map((option) => option.value)
+);
+
+const FILTER_OPTIONS: { value: string; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "profile", label: "Profile" },
+  ...CREDENTIAL_TYPE_OPTIONS,
+  { value: "custom", label: "Custom" },
+];
+
+const SORT_OPTIONS: { value: SortOption; label: string }[] = [
+  { value: "newest", label: "Newest" },
+  { value: "most-attested", label: "Most Attested" },
+  { value: "expiring-soon", label: "Expiring Soon" },
+];
 
 function SearchMessage({ title, hint }: { title: string; hint?: string }) {
   return (
@@ -194,16 +226,28 @@ function RecentTokensFeed({
 }: {
   onViewAttesters: (tokenId: bigint, tokenName: string) => void;
 }) {
-  const { data: recentIds, isLoading: isIdsLoading } = useRecentTokens();
+  const [limit, setLimit] = useState<bigint>(RECENT_PAGE_SIZE);
+  const [typeFilter, setTypeFilter] = useState<string>("all");
+  const [sortBy, setSortBy] = useState<SortOption>("newest");
+
+  const {
+    data: recentIds,
+    isLoading: isIdsLoading,
+    isFetching: isIdsFetching,
+    hasMore,
+  } = useRecentTokens(limit);
   const ids = recentIds.length > 0 ? recentIds : undefined;
 
-  const { data: tokenDetails, isLoading: isDetailsLoading } =
-    useMultipleTokenDetails(ids);
+  const {
+    data: tokenDetails,
+    isLoading: isDetailsLoading,
+    isFetching: isDetailsFetching,
+  } = useMultipleTokenDetails(ids);
   const { data: attestationCounts } = useMultipleAttestationCounts(ids);
   const { data: tokenOwners } = useMultipleTokenOwners(ids);
 
-  // Newest 20 across tokens and profiles; burned ids read back zeroed and drop out
-  const tokenData = useMemo(() => {
+  // Burned ids read back zeroed and drop out.
+  const allTokens = useMemo(() => {
     if (!ids || !tokenDetails) return [];
 
     return ids
@@ -219,8 +263,6 @@ function RecentTokensFeed({
         (row): row is { id: bigint; i: number; token: TokenTuple } =>
           !!row.token && row.token[7] > 0n
       )
-      .sort((a, b) => Number(b.token[7] - a.token[7]))
-      .slice(0, 20)
       .map(({ id, i, token }) => {
         const attestResult = attestationCounts?.[i];
         const ownerResult = tokenOwners?.[i];
@@ -228,11 +270,15 @@ function RecentTokensFeed({
           ownerResult?.status === "success"
             ? (ownerResult.result as string)
             : undefined;
+        const rawType = token[3] || "Unknown";
 
         return {
           tokenId: formatTokenId(id),
           name: token[2] || "Unnamed",
-          type: token[3] || "Unknown",
+          type: rawType,
+          isProfile: tokenTypeOf(id) === TOKEN_TYPE.PROFILE,
+          createdAt: token[7],
+          validUntil: token[6],
           expiresIn: formatExpiry(token[6]),
           attestations:
             attestResult?.status === "success"
@@ -243,11 +289,43 @@ function RecentTokensFeed({
       });
   }, [ids, tokenDetails, attestationCounts, tokenOwners]);
 
-  if (isIdsLoading || (ids && isDetailsLoading)) {
+  const tokenData = useMemo(() => {
+    const filtered = allTokens.filter((token) => {
+      if (typeFilter === "all") return true;
+      if (typeFilter === "profile") return token.isProfile;
+      if (typeFilter === "custom") {
+        return !token.isProfile && !PRESET_TYPE_VALUES.has(token.type);
+      }
+      return !token.isProfile && token.type === typeFilter;
+    });
+
+    return [...filtered].sort((a, b) => {
+      if (sortBy === "most-attested") {
+        return (
+          b.attestations - a.attestations || Number(b.createdAt - a.createdAt)
+        );
+      }
+      if (sortBy === "expiring-soon") {
+        const aNever =
+          a.validUntil === 0n || a.validUntil >= NO_EXPIRY_DURATION;
+        const bNever =
+          b.validUntil === 0n || b.validUntil >= NO_EXPIRY_DURATION;
+        if (aNever !== bNever) return aNever ? 1 : -1;
+        if (!aNever && a.validUntil !== b.validUntil) {
+          return Number(a.validUntil - b.validUntil);
+        }
+      }
+      return Number(b.createdAt - a.createdAt);
+    });
+  }, [allTokens, typeFilter, sortBy]);
+
+  const isInitialLoading =
+    (isIdsLoading || (!!ids && isDetailsLoading)) && allTokens.length === 0;
+  if (isInitialLoading) {
     return <SearchLoading label="Loading recent tokens…" />;
   }
 
-  if (tokenData.length === 0) {
+  if (allTokens.length === 0) {
     return (
       <SearchMessage
         title="No recent tokens found"
@@ -256,10 +334,109 @@ function RecentTokensFeed({
     );
   }
 
+  const isFiltered = typeFilter !== "all";
+  const isLoadingMore = isIdsFetching || isDetailsFetching;
+
+  const activeSortLabel =
+    SORT_OPTIONS.find((option) => option.value === sortBy)?.label ?? "Newest";
+
+  const headerRight = (
+    <div className="flex items-center gap-3">
+      <span className="rounded-full border border-brand-green/30 bg-brand-green/10 px-3 py-1 font-utsaha text-xs font-medium text-brand-green">
+        {isFiltered
+          ? `${tokenData.length} of ${allTokens.length}`
+          : `${allTokens.length} ${allTokens.length === 1 ? "token" : "tokens"}`}
+      </span>
+
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label="Sort tokens"
+            className="flex items-center gap-2 rounded-lg border border-white/15 bg-modal-inner-bg px-3 py-1.5 font-utsaha text-sm text-white transition-colors outline-none hover:border-brand-blue/60 hover:bg-modal-border data-[state=open]:border-brand-blue"
+          >
+            <span className="text-gray-300">Sort:</span>
+            <span>{activeSortLabel}</span>
+            <ChevronDown size={15} className="text-gray-300" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="w-44 rounded-xl border border-white/10 bg-[#18191d] p-1.5 font-utsaha text-white shadow-2xl"
+        >
+          {SORT_OPTIONS.map((option) => (
+            <DropdownMenuItem
+              key={option.value}
+              onClick={() => setSortBy(option.value)}
+              className="flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-sm text-gray-200 transition-colors hover:bg-white/10 hover:text-white focus:bg-white/10 focus:text-white"
+            >
+              <span>{option.label}</span>
+              {sortBy === option.value && (
+                <Check size={14} className="text-brand-green" />
+              )}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+
+  const toolbar = (
+    <div
+      className="flex flex-wrap items-center gap-2 border-b border-white/6 pb-4"
+      role="group"
+      aria-label="Filter by credential type"
+    >
+      {FILTER_OPTIONS.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={typeFilter === option.value}
+          onClick={() => setTypeFilter(option.value)}
+          className={`rounded-lg border px-3 py-1 font-utsaha text-sm transition-colors ${
+            typeFilter === option.value
+              ? "border-brand-blue bg-brand-blue text-white shadow-sm"
+              : "border-white/12 bg-modal-inner-bg text-gray-200 hover:border-white/25 hover:bg-modal-border hover:text-white"
+          }`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <TokenList
       variant="discover"
       tokens={tokenData}
+      headerRight={headerRight}
+      toolbar={toolbar}
+      emptyMessage="No tokens match this filter."
+      emptyAction={
+        isFiltered ? (
+          <button
+            type="button"
+            onClick={() => setTypeFilter("all")}
+            className="rounded-xl border border-white/10 px-4 py-1.5 font-utsaha text-sm text-white transition-colors hover:bg-white/5"
+          >
+            Reset filters
+          </button>
+        ) : undefined
+      }
+      footer={
+        hasMore ? (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              disabled={isLoadingMore}
+              onClick={() => setLimit((prev) => prev + RECENT_PAGE_SIZE)}
+              className="rounded-xl border border-white/10 bg-white/[0.03] px-6 py-2 font-utsaha text-sm text-white transition-colors hover:bg-white/10 disabled:opacity-50"
+            >
+              {isLoadingMore ? "Loading more…" : "Load more"}
+            </button>
+          </div>
+        ) : undefined
+      }
       onViewAll={(id) => {
         const token = tokenData.find((t) => t.tokenId === id);
         onViewAttesters(parseTokenId(id)!, token?.name || "");
@@ -290,7 +467,7 @@ export default function DiscoverPage() {
   const { isConnected } = useIdentityGate();
 
   return (
-    <main className="flex flex-col gap-6 px-4 pt-9 pb-12 sm:px-6 md:pr-14 md:pl-10">
+    <main className="flex flex-col gap-5 px-4 pt-4 pb-12 sm:px-6 md:pr-14 md:pl-10">
       {!isConnected && (
         <div className="rounded-2xl border border-white/10 bg-card-bg p-6 text-center">
           <p className="font-utsaha text-gray-400">

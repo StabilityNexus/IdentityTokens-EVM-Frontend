@@ -37,17 +37,14 @@ export function TokenActions({
   const [isAttestOpen, setIsAttestOpen] = useState(false);
   const [confirming, setConfirming] = useState<"revoke" | "flag" | null>(null);
 
+  // A revoke can auto-flag a token, so both writes refresh the flag and count.
+  const shouldRefresh = revoke.isSuccess || flag.isSuccess;
   useEffect(() => {
-    if (!revoke.isSuccess) return;
-    refetchAttested();
-  }, [revoke.isSuccess, refetchAttested]);
-
-  useEffect(() => {
-    if (!flag.isSuccess) return;
+    if (!shouldRefresh) return;
     // Single reads (modal, searched token) and batched reads (card lists).
     queryClient.invalidateQueries({ queryKey: ["readContract"] });
     queryClient.invalidateQueries({ queryKey: ["readContracts"] });
-  }, [flag.isSuccess, queryClient]);
+  }, [shouldRefresh, queryClient]);
 
   const isOwner =
     !!address && !!owner && address.toLowerCase() === owner.toLowerCase();

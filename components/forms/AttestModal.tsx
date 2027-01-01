@@ -133,7 +133,11 @@ export function AttestModal({
           role="status"
           className={
             flag
-              ? "rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-center font-utsaha text-sm text-amber-400"
+              ? `rounded-lg border p-3 text-center font-utsaha text-sm ${
+                  flag.auto
+                    ? "border-red-500/30 bg-red-500/10 text-red-400"
+                    : "border-amber-500/30 bg-amber-500/10 text-amber-400"
+                }`
               : "sr-only"
           }
         >

@@ -3,11 +3,12 @@
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Check, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TokenList } from "@/components/dashboard/TokenList";
@@ -47,8 +48,6 @@ interface RecentTokenRow {
   attestations: number;
   owner: string | undefined;
 }
-
-const NO_TOKENS: RecentTokenRow[] = [];
 
 const PRESET_TYPE_VALUES = new Set<string>(
   CREDENTIAL_TYPE_OPTIONS.map((option) => option.value)
@@ -248,22 +247,27 @@ function RecentTokensFeed({
   } = useRecentTokens(limit);
   const ids = recentIds.length > 0 ? recentIds : undefined;
 
-  const { data: tokenDetails, isLoading: isDetailsLoading } =
-    useMultipleTokenDetails(ids);
+  const {
+    data: tokenDetails,
+    isLoading: isDetailsLoading,
+    isError: isDetailsError,
+    refetch: refetchDetails,
+  } = useMultipleTokenDetails(ids);
   const { data: attestationCounts } = useMultipleAttestationCounts(ids);
   const { data: tokenOwners } = useMultipleTokenOwners(ids);
 
   const identity = useIdentitySystemAddress();
-  // Keep the last list that loaded cleanly for the active chain/deployment so
-  // "Load more" (and any failed batch read) keeps existing cards visible,
-  // while switching chains or deployments resets to an empty list.
+  // Keep the last list and hasMore state that loaded cleanly for the active
+  // deployment so "Load more" (and any failed batch read) keeps existing cards,
+  // counts, and retry/load-more controls visible until the new list arrives.
   const [lastLoaded, setLastLoaded] = useState<{
     scope: `0x${string}` | undefined;
     tokens: RecentTokenRow[];
-  }>({ scope: identity, tokens: [] });
+    hasMore: boolean;
+  }>({ scope: identity, tokens: [], hasMore: false });
 
-  // Burned ids read back zeroed and drop out; keep only the newest `limit`
-  // across both types so "Load more" appends older tokens at the end.
+  // Burned ids read back zeroed and drop out; keep all loaded live tokens
+  // newest-first so type filters run before the `limit` cut.
   const resolvedTokens = useMemo<RecentTokenRow[] | null>(() => {
     if (!ids || !tokenDetails) return null;
     if (!tokenDetails.some((detail) => detail.status === "success")) {
@@ -284,7 +288,6 @@ function RecentTokensFeed({
           !!row.token && row.token[7] > 0n
       )
       .sort((a, b) => Number(b.token[7] - a.token[7]))
-      .slice(0, Number(limit))
       .map(({ id, i, token }) => {
         const attestResult = attestationCounts?.[i];
         const ownerResult = tokenOwners?.[i];
@@ -309,25 +312,25 @@ function RecentTokensFeed({
           owner,
         };
       });
-  }, [ids, tokenDetails, attestationCounts, tokenOwners, limit]);
+  }, [ids, tokenDetails, attestationCounts, tokenOwners]);
 
   if (lastLoaded.scope !== identity) {
     setLastLoaded({
       scope: identity,
       tokens: resolvedTokens ?? [],
+      hasMore: resolvedTokens ? hasMore : false,
     });
-  } else if (resolvedTokens && lastLoaded.tokens !== resolvedTokens) {
-    setLastLoaded({ scope: identity, tokens: resolvedTokens });
+  } else if (
+    resolvedTokens &&
+    (lastLoaded.tokens !== resolvedTokens || lastLoaded.hasMore !== hasMore)
+  ) {
+    setLastLoaded({ scope: identity, tokens: resolvedTokens, hasMore });
   }
 
-  const allTokens = useMemo(
-    () =>
-      resolvedTokens ??
-      (lastLoaded.scope === identity ? lastLoaded.tokens : NO_TOKENS),
-    [resolvedTokens, lastLoaded, identity]
-  );
+  const allTokens = lastLoaded.tokens;
+  const effectiveHasMore = lastLoaded.hasMore;
 
-  const tokenData = useMemo(() => {
+  const { tokenData, loadedMatchCount, hasMoreResults } = useMemo(() => {
     const filtered = allTokens.filter((token) => {
       if (typeFilter === "all") return true;
       if (typeFilter === "profile") return token.isProfile;
@@ -336,29 +339,37 @@ function RecentTokensFeed({
       }
       return !token.isProfile && token.type === typeFilter;
     });
+    const sliced = filtered.slice(0, Number(limit));
+    const sorted =
+      sortBy === "newest"
+        ? sliced
+        : sliced.sort((a, b) => {
+            if (sortBy === "most-attested") {
+              return (
+                b.attestations - a.attestations ||
+                Number(b.createdAt - a.createdAt)
+              );
+            }
+            const bucketOf = (expiresIn: string) =>
+              expiresIn === "Never" ? 2 : expiresIn === "Expired" ? 1 : 0;
+            const aBucket = bucketOf(a.expiresIn);
+            const bBucket = bucketOf(b.expiresIn);
+            if (aBucket !== bBucket) return aBucket - bBucket;
+            if (aBucket === 0 && a.validUntil !== b.validUntil) {
+              return Number(a.validUntil - b.validUntil);
+            }
+            if (aBucket === 1 && a.validUntil !== b.validUntil) {
+              return Number(b.validUntil - a.validUntil);
+            }
+            return Number(b.createdAt - a.createdAt);
+          });
 
-    return [...filtered].sort((a, b) => {
-      if (sortBy === "most-attested") {
-        return (
-          b.attestations - a.attestations || Number(b.createdAt - a.createdAt)
-        );
-      }
-      if (sortBy === "expiring-soon") {
-        const bucketOf = (expiresIn: string) =>
-          expiresIn === "Never" ? 2 : expiresIn === "Expired" ? 1 : 0;
-        const aBucket = bucketOf(a.expiresIn);
-        const bBucket = bucketOf(b.expiresIn);
-        if (aBucket !== bBucket) return aBucket - bBucket;
-        if (aBucket === 0 && a.validUntil !== b.validUntil) {
-          return Number(a.validUntil - b.validUntil);
-        }
-        if (aBucket === 1 && a.validUntil !== b.validUntil) {
-          return Number(b.validUntil - a.validUntil);
-        }
-      }
-      return Number(b.createdAt - a.createdAt);
-    });
-  }, [allTokens, typeFilter, sortBy]);
+    return {
+      tokenData: sorted,
+      loadedMatchCount: filtered.length,
+      hasMoreResults: effectiveHasMore || filtered.length > Number(limit),
+    };
+  }, [allTokens, typeFilter, sortBy, limit, effectiveHasMore]);
 
   const isInitialLoading =
     (isIdsLoading || (!!ids && isDetailsLoading)) && allTokens.length === 0;
@@ -366,7 +377,7 @@ function RecentTokensFeed({
     return <SearchLoading label="Loading recent tokens…" />;
   }
 
-  if (allTokens.length === 0 && !hasMore) {
+  if (allTokens.length === 0 && !effectiveHasMore) {
     return (
       <SearchMessage
         title="No recent tokens found"
@@ -377,17 +388,21 @@ function RecentTokensFeed({
 
   const isFiltered = typeFilter !== "all";
   const isLoadingMore = !!ids && isDetailsLoading;
+  const loadMoreFailed =
+    !!ids && !isDetailsLoading && (isDetailsError || resolvedTokens === null);
 
   const activeSortLabel =
     SORT_OPTIONS.find((option) => option.value === sortBy)?.label ?? "Newest";
 
-  const countLabel = hasMore
+  const loadedTotal =
+    typeFilter === "all" ? tokenData.length : loadedMatchCount;
+  const countLabel = hasMoreResults
     ? isFiltered
       ? `${tokenData.length} of ${allTokens.length} loaded`
-      : `${allTokens.length} loaded`
+      : `${loadedTotal} loaded`
     : isFiltered
       ? `${tokenData.length} of ${allTokens.length}`
-      : `${allTokens.length} ${allTokens.length === 1 ? "token" : "tokens"}`;
+      : `${tokenData.length} ${tokenData.length === 1 ? "token" : "tokens"}`;
 
   const headerRight = (
     <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end sm:gap-3">
@@ -410,18 +425,20 @@ function RecentTokensFeed({
           align="end"
           className="w-44 rounded-xl border border-white/10 bg-[#18191d] p-1.5 font-utsaha text-white shadow-2xl"
         >
-          {SORT_OPTIONS.map((option) => (
-            <DropdownMenuItem
-              key={option.value}
-              onClick={() => setSortBy(option.value)}
-              className="flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-sm text-gray-200 transition-colors hover:bg-white/10 hover:text-white focus:bg-white/10 focus:text-white"
-            >
-              <span>{option.label}</span>
-              {sortBy === option.value && (
-                <Check size={14} className="text-brand-green" />
-              )}
-            </DropdownMenuItem>
-          ))}
+          <DropdownMenuRadioGroup
+            value={sortBy}
+            onValueChange={(value) => setSortBy(value as SortOption)}
+          >
+            {SORT_OPTIONS.map((option) => (
+              <DropdownMenuRadioItem
+                key={option.value}
+                value={option.value}
+                className="cursor-pointer rounded-lg py-2 pr-2.5 pl-8 text-sm text-gray-200 transition-colors hover:bg-white/10 hover:text-white focus:bg-white/10 focus:text-white data-[state=checked]:text-brand-green"
+              >
+                {option.label}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
@@ -459,7 +476,7 @@ function RecentTokensFeed({
       toolbar={toolbar}
       emptyMessage={
         isFiltered
-          ? hasMore
+          ? hasMoreResults
             ? "No matches in the loaded tokens."
             : "No tokens match this filter."
           : "No live tokens in this batch."
@@ -476,15 +493,25 @@ function RecentTokensFeed({
         ) : undefined
       }
       footer={
-        hasMore ? (
+        hasMoreResults ? (
           <div className="flex justify-center">
             <button
               type="button"
               disabled={isLoadingMore}
-              onClick={() => setLimit((prev) => prev + RECENT_PAGE_SIZE)}
+              onClick={() => {
+                if (loadMoreFailed) {
+                  refetchDetails();
+                } else {
+                  setLimit((prev) => prev + RECENT_PAGE_SIZE);
+                }
+              }}
               className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-6 py-2 font-utsaha text-sm text-white transition-colors hover:bg-white/10 disabled:opacity-50 sm:w-auto"
             >
-              {isLoadingMore ? "Loading more…" : "Load more"}
+              {isLoadingMore
+                ? "Loading more…"
+                : loadMoreFailed
+                  ? "Retry loading more"
+                  : "Load more"}
             </button>
           </div>
         ) : undefined

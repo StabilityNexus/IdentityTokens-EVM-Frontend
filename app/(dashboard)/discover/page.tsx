@@ -66,7 +66,15 @@ const SORT_OPTIONS: { value: SortOption; label: string }[] = [
   { value: "expiring-soon", label: "Expiring Soon" },
 ];
 
-function SearchMessage({ title, hint }: { title: string; hint?: string }) {
+function SearchMessage({
+  title,
+  hint,
+  action,
+}: {
+  title: string;
+  hint?: string;
+  action?: React.ReactNode;
+}) {
   return (
     <div className="flex items-center justify-center rounded-2xl border border-card-border bg-card-bg py-16">
       <div className="px-4 text-center">
@@ -74,6 +82,7 @@ function SearchMessage({ title, hint }: { title: string; hint?: string }) {
         {hint && (
           <p className="mt-2 font-utsaha text-sm text-gray-500">{hint}</p>
         )}
+        {action && <div className="mt-4">{action}</div>}
       </div>
     </div>
   );
@@ -262,21 +271,34 @@ function RecentTokensFeed({
   // counts, and retry/load-more controls visible until the new list arrives.
   const [lastLoaded, setLastLoaded] = useState<{
     scope: `0x${string}` | undefined;
+    detailsRef: typeof tokenDetails;
     tokens: RecentTokenRow[];
     hasMore: boolean;
-  }>({ scope: identity, tokens: [], hasMore: false });
+  }>({
+    scope: identity,
+    detailsRef: undefined,
+    tokens: [],
+    hasMore: false,
+  });
 
   // Burned ids read back zeroed and drop out; keep all loaded live tokens
-  // newest-first so type filters run before the `limit` cut.
-  const resolvedTokens = useMemo<RecentTokenRow[] | null>(() => {
+  // newest-first so type filters and sorting run before the `limit` cut.
+  const resolvedBatch = useMemo<{
+    tokens: RecentTokenRow[];
+    failedIds: Set<string>;
+  } | null>(() => {
     if (!ids || !tokenDetails) return null;
     if (!tokenDetails.some((detail) => detail.status === "success")) {
       return null;
     }
 
-    return ids
+    const failedIds = new Set<string>();
+    const tokens = ids
       .map((id, i) => {
         const detail = tokenDetails[i];
+        if (detail?.status === "failure") {
+          failedIds.add(formatTokenId(id));
+        }
         const token =
           detail?.status === "success"
             ? (detail.result as TokenTuple)
@@ -312,23 +334,43 @@ function RecentTokensFeed({
           owner,
         };
       });
+
+    return { tokens, failedIds };
   }, [ids, tokenDetails, attestationCounts, tokenOwners]);
 
   if (lastLoaded.scope !== identity) {
     setLastLoaded({
       scope: identity,
-      tokens: resolvedTokens ?? [],
-      hasMore: resolvedTokens ? hasMore : false,
+      detailsRef: tokenDetails,
+      tokens: resolvedBatch?.tokens ?? [],
+      hasMore: resolvedBatch ? hasMore : false,
     });
   } else if (
-    resolvedTokens &&
-    (lastLoaded.tokens !== resolvedTokens || lastLoaded.hasMore !== hasMore)
+    resolvedBatch &&
+    (lastLoaded.detailsRef !== tokenDetails || lastLoaded.hasMore !== hasMore)
   ) {
-    setLastLoaded({ scope: identity, tokens: resolvedTokens, hasMore });
+    let nextTokens = resolvedBatch.tokens;
+    if (resolvedBatch.failedIds.size > 0 && lastLoaded.tokens.length > 0) {
+      const preserved = lastLoaded.tokens.filter((row) =>
+        resolvedBatch.failedIds.has(row.tokenId)
+      );
+      if (preserved.length > 0) {
+        nextTokens = [...resolvedBatch.tokens, ...preserved].sort((a, b) =>
+          Number(b.createdAt - a.createdAt)
+        );
+      }
+    }
+    setLastLoaded({
+      scope: identity,
+      detailsRef: tokenDetails,
+      tokens: nextTokens,
+      hasMore,
+    });
   }
 
   const allTokens = lastLoaded.tokens;
   const effectiveHasMore = lastLoaded.hasMore;
+  const hasDetailFailure = (resolvedBatch?.failedIds.size ?? 0) > 0;
 
   const { tokenData, loadedMatchCount, hasMoreResults } = useMemo(() => {
     const filtered = allTokens.filter((token) => {
@@ -339,11 +381,10 @@ function RecentTokensFeed({
       }
       return !token.isProfile && token.type === typeFilter;
     });
-    const sliced = filtered.slice(0, Number(limit));
     const sorted =
       sortBy === "newest"
-        ? sliced
-        : sliced.sort((a, b) => {
+        ? filtered
+        : [...filtered].sort((a, b) => {
             if (sortBy === "most-attested") {
               return (
                 b.attestations - a.attestations ||
@@ -363,9 +404,10 @@ function RecentTokensFeed({
             }
             return Number(b.createdAt - a.createdAt);
           });
+    const sliced = sorted.slice(0, Number(limit));
 
     return {
-      tokenData: sorted,
+      tokenData: sliced,
       loadedMatchCount: filtered.length,
       hasMoreResults: effectiveHasMore || filtered.length > Number(limit),
     };
@@ -375,6 +417,29 @@ function RecentTokensFeed({
     (isIdsLoading || (!!ids && isDetailsLoading)) && allTokens.length === 0;
   if (isInitialLoading) {
     return <SearchLoading label="Loading recent tokens…" />;
+  }
+
+  const initialReadFailed =
+    !!ids &&
+    !isDetailsLoading &&
+    allTokens.length === 0 &&
+    (isDetailsError || resolvedBatch === null);
+  if (initialReadFailed) {
+    return (
+      <SearchMessage
+        title="Couldn’t load recent tokens"
+        hint="Check your connection or network and try again."
+        action={
+          <button
+            type="button"
+            onClick={() => refetchDetails()}
+            className="font-utsaha text-sm text-brand-green hover:underline"
+          >
+            Retry
+          </button>
+        }
+      />
+    );
   }
 
   if (allTokens.length === 0 && !effectiveHasMore) {
@@ -389,7 +454,10 @@ function RecentTokensFeed({
   const isFiltered = typeFilter !== "all";
   const isLoadingMore = !!ids && isDetailsLoading;
   const loadMoreFailed =
-    !!ids && !isDetailsLoading && (isDetailsError || resolvedTokens === null);
+    !!ids &&
+    !isDetailsLoading &&
+    (isDetailsError || resolvedBatch === null || hasDetailFailure);
+  const showFooter = hasMoreResults || loadMoreFailed;
 
   const activeSortLabel =
     SORT_OPTIONS.find((option) => option.value === sortBy)?.label ?? "Newest";
@@ -493,7 +561,7 @@ function RecentTokensFeed({
         ) : undefined
       }
       footer={
-        hasMoreResults ? (
+        showFooter ? (
           <div className="flex justify-center">
             <button
               type="button"

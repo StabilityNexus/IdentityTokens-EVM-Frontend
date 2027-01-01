@@ -28,11 +28,7 @@ import {
   useRootIdentityView,
 } from "@/hooks/useIdentityReads";
 import { CREDENTIAL_TYPE_OPTIONS } from "@/lib/credentialType";
-import {
-  NO_EXPIRY_DURATION,
-  formatExpiry,
-  truncateAddress,
-} from "@/lib/helpers";
+import { formatExpiry, truncateAddress } from "@/lib/helpers";
 import { formatTokenId, parseTokenId, tokenTypeOf } from "@/lib/tokenId";
 import { TOKEN_TYPE } from "@/lib/types";
 import { validateUsername } from "@/lib/validation";
@@ -245,28 +241,28 @@ function RecentTokensFeed({
   const {
     data: recentIds,
     isLoading: isIdsLoading,
-    isFetching: isIdsFetching,
     hasMore,
   } = useRecentTokens(limit);
   const ids = recentIds.length > 0 ? recentIds : undefined;
 
-  const {
-    data: tokenDetails,
-    isLoading: isDetailsLoading,
-    isFetching: isDetailsFetching,
-  } = useMultipleTokenDetails(ids);
+  const { data: tokenDetails, isLoading: isDetailsLoading } =
+    useMultipleTokenDetails(ids);
   const { data: attestationCounts } = useMultipleAttestationCounts(ids);
   const { data: tokenOwners } = useMultipleTokenOwners(ids);
 
-  // Retain previously resolved records by token ID while an expanded "Load more"
-  // window is fetching so cards and controls stay visible.
-  const [retainedById, setRetainedById] = useState<
-    Record<string, RecentTokenRow>
-  >({});
+  // Keep the last list that loaded cleanly so "Load more" (and any failed
+  // batch read) keeps the existing cards visible instead of clearing the feed.
+  const [lastLoadedTokens, setLastLoadedTokens] = useState<RecentTokenRow[]>(
+    []
+  );
 
-  // Burned ids read back zeroed and drop out.
+  // Burned ids read back zeroed and drop out; keep only the newest `limit`
+  // across both types so "Load more" appends older tokens at the end.
   const resolvedTokens = useMemo<RecentTokenRow[] | null>(() => {
     if (!ids || !tokenDetails) return null;
+    if (!tokenDetails.some((detail) => detail.status === "success")) {
+      return null;
+    }
 
     return ids
       .map((id, i) => {
@@ -281,6 +277,8 @@ function RecentTokensFeed({
         (row): row is { id: bigint; i: number; token: TokenTuple } =>
           !!row.token && row.token[7] > 0n
       )
+      .sort((a, b) => Number(b.token[7] - a.token[7]))
+      .slice(0, Number(limit))
       .map(({ id, i, token }) => {
         const attestResult = attestationCounts?.[i];
         const ownerResult = tokenOwners?.[i];
@@ -305,26 +303,13 @@ function RecentTokensFeed({
           owner,
         };
       });
-  }, [ids, tokenDetails, attestationCounts, tokenOwners]);
+  }, [ids, tokenDetails, attestationCounts, tokenOwners, limit]);
 
   useEffect(() => {
-    if (!resolvedTokens) return;
-    setRetainedById((prev) => {
-      const next = { ...prev };
-      for (const row of resolvedTokens) {
-        next[row.tokenId] = row;
-      }
-      return next;
-    });
+    if (resolvedTokens) setLastLoadedTokens(resolvedTokens);
   }, [resolvedTokens]);
 
-  const allTokens = useMemo(() => {
-    if (resolvedTokens) return resolvedTokens;
-    if (!ids) return [];
-    return ids
-      .map((id) => retainedById[formatTokenId(id)])
-      .filter((row): row is RecentTokenRow => row !== undefined);
-  }, [resolvedTokens, ids, retainedById]);
+  const allTokens = resolvedTokens ?? lastLoadedTokens;
 
   const tokenData = useMemo(() => {
     const filtered = allTokens.filter((token) => {
@@ -343,13 +328,16 @@ function RecentTokensFeed({
         );
       }
       if (sortBy === "expiring-soon") {
-        const aNever =
-          a.validUntil === 0n || a.validUntil >= NO_EXPIRY_DURATION;
-        const bNever =
-          b.validUntil === 0n || b.validUntil >= NO_EXPIRY_DURATION;
-        if (aNever !== bNever) return aNever ? 1 : -1;
-        if (!aNever && a.validUntil !== b.validUntil) {
+        const bucketOf = (expiresIn: string) =>
+          expiresIn === "Never" ? 2 : expiresIn === "Expired" ? 1 : 0;
+        const aBucket = bucketOf(a.expiresIn);
+        const bBucket = bucketOf(b.expiresIn);
+        if (aBucket !== bBucket) return aBucket - bBucket;
+        if (aBucket === 0 && a.validUntil !== b.validUntil) {
           return Number(a.validUntil - b.validUntil);
+        }
+        if (aBucket === 1 && a.validUntil !== b.validUntil) {
+          return Number(b.validUntil - a.validUntil);
         }
       }
       return Number(b.createdAt - a.createdAt);
@@ -372,25 +360,30 @@ function RecentTokensFeed({
   }
 
   const isFiltered = typeFilter !== "all";
-  const isLoadingMore = isIdsFetching || isDetailsFetching;
+  const isLoadingMore = !!ids && isDetailsLoading;
 
   const activeSortLabel =
     SORT_OPTIONS.find((option) => option.value === sortBy)?.label ?? "Newest";
 
+  const countLabel = hasMore
+    ? isFiltered
+      ? `${tokenData.length} of ${allTokens.length} loaded`
+      : `${allTokens.length} loaded`
+    : isFiltered
+      ? `${tokenData.length} of ${allTokens.length}`
+      : `${allTokens.length} ${allTokens.length === 1 ? "token" : "tokens"}`;
+
   const headerRight = (
     <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end sm:gap-3">
       <span className="shrink-0 rounded-full border border-brand-green/30 bg-brand-green/10 px-3 py-1 font-utsaha text-xs font-medium whitespace-nowrap text-brand-green">
-        {isFiltered
-          ? `${tokenData.length} of ${allTokens.length}`
-          : `${allTokens.length} ${allTokens.length === 1 ? "token" : "tokens"}`}
+        {countLabel}
       </span>
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            aria-label="Sort tokens"
-            className="flex shrink-0 items-center gap-2 rounded-lg border border-white/15 bg-modal-inner-bg px-3 py-1.5 font-utsaha text-sm whitespace-nowrap text-white transition-colors outline-none hover:border-brand-blue/60 hover:bg-modal-border data-[state=open]:border-brand-blue"
+            className="flex shrink-0 items-center gap-2 rounded-lg border border-white/15 bg-modal-inner-bg px-3 py-1.5 font-utsaha text-sm whitespace-nowrap text-white transition-colors hover:border-brand-blue/60 hover:bg-modal-border data-[state=open]:border-brand-blue"
           >
             <span className="text-gray-300">Sort:</span>
             <span>{activeSortLabel}</span>
@@ -450,7 +443,9 @@ function RecentTokensFeed({
       toolbar={toolbar}
       emptyMessage={
         isFiltered
-          ? "No tokens match this filter."
+          ? hasMore
+            ? "No matches in the loaded tokens."
+            : "No tokens match this filter."
           : "No live tokens in this batch."
       }
       emptyAction={
@@ -508,7 +503,7 @@ export default function DiscoverPage() {
   const { isConnected } = useIdentityGate();
 
   return (
-    <main className="flex flex-col gap-5 px-4 pt-4 pb-12 sm:px-6 md:pr-14 md:pl-10">
+    <main className="flex flex-col gap-6 px-4 pt-9 pb-12 sm:px-6 md:pr-14 md:pl-10">
       {!isConnected && (
         <div className="rounded-2xl border border-white/10 bg-card-bg p-6 text-center">
           <p className="font-utsaha text-gray-400">

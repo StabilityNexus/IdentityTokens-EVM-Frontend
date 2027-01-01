@@ -26,7 +26,7 @@ export function TokenList({
       className={`w-full overflow-hidden rounded-2xl border border-card-border bg-card-bg p-4 sm:p-6 ${className}`}
     >
       {/* Section Header */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 md:mb-6">
         <h2 className="font-utsaha text-xl text-white md:text-2xl">
           {heading}
         </h2>

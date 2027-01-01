@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Check, ChevronDown } from "lucide-react";
@@ -27,6 +27,7 @@ import {
   useResolveUsername,
   useRootIdentityView,
 } from "@/hooks/useIdentityReads";
+import { useIdentitySystemAddress } from "@/hooks/useSystemAddresses";
 import { CREDENTIAL_TYPE_OPTIONS } from "@/lib/credentialType";
 import { formatExpiry, truncateAddress } from "@/lib/helpers";
 import { formatTokenId, parseTokenId, tokenTypeOf } from "@/lib/tokenId";
@@ -46,6 +47,8 @@ interface RecentTokenRow {
   attestations: number;
   owner: string | undefined;
 }
+
+const NO_TOKENS: RecentTokenRow[] = [];
 
 const PRESET_TYPE_VALUES = new Set<string>(
   CREDENTIAL_TYPE_OPTIONS.map((option) => option.value)
@@ -250,11 +253,14 @@ function RecentTokensFeed({
   const { data: attestationCounts } = useMultipleAttestationCounts(ids);
   const { data: tokenOwners } = useMultipleTokenOwners(ids);
 
-  // Keep the last list that loaded cleanly so "Load more" (and any failed
-  // batch read) keeps the existing cards visible instead of clearing the feed.
-  const [lastLoadedTokens, setLastLoadedTokens] = useState<RecentTokenRow[]>(
-    []
-  );
+  const identity = useIdentitySystemAddress();
+  // Keep the last list that loaded cleanly for the active chain/deployment so
+  // "Load more" (and any failed batch read) keeps existing cards visible,
+  // while switching chains or deployments resets to an empty list.
+  const [lastLoaded, setLastLoaded] = useState<{
+    scope: `0x${string}` | undefined;
+    tokens: RecentTokenRow[];
+  }>({ scope: identity, tokens: [] });
 
   // Burned ids read back zeroed and drop out; keep only the newest `limit`
   // across both types so "Load more" appends older tokens at the end.
@@ -305,11 +311,21 @@ function RecentTokensFeed({
       });
   }, [ids, tokenDetails, attestationCounts, tokenOwners, limit]);
 
-  useEffect(() => {
-    if (resolvedTokens) setLastLoadedTokens(resolvedTokens);
-  }, [resolvedTokens]);
+  if (lastLoaded.scope !== identity) {
+    setLastLoaded({
+      scope: identity,
+      tokens: resolvedTokens ?? [],
+    });
+  } else if (resolvedTokens && lastLoaded.tokens !== resolvedTokens) {
+    setLastLoaded({ scope: identity, tokens: resolvedTokens });
+  }
 
-  const allTokens = resolvedTokens ?? lastLoadedTokens;
+  const allTokens = useMemo(
+    () =>
+      resolvedTokens ??
+      (lastLoaded.scope === identity ? lastLoaded.tokens : NO_TOKENS),
+    [resolvedTokens, lastLoaded, identity]
+  );
 
   const tokenData = useMemo(() => {
     const filtered = allTokens.filter((token) => {

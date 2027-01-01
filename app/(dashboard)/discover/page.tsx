@@ -378,8 +378,8 @@ function RecentTokensFeed({
     SORT_OPTIONS.find((option) => option.value === sortBy)?.label ?? "Newest";
 
   const headerRight = (
-    <div className="flex items-center gap-3">
-      <span className="rounded-full border border-brand-green/30 bg-brand-green/10 px-3 py-1 font-utsaha text-xs font-medium text-brand-green">
+    <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end sm:gap-3">
+      <span className="shrink-0 rounded-full border border-brand-green/30 bg-brand-green/10 px-3 py-1 font-utsaha text-xs font-medium whitespace-nowrap text-brand-green">
         {isFiltered
           ? `${tokenData.length} of ${allTokens.length}`
           : `${allTokens.length} ${allTokens.length === 1 ? "token" : "tokens"}`}
@@ -390,7 +390,7 @@ function RecentTokensFeed({
           <button
             type="button"
             aria-label="Sort tokens"
-            className="flex items-center gap-2 rounded-lg border border-white/15 bg-modal-inner-bg px-3 py-1.5 font-utsaha text-sm text-white transition-colors outline-none hover:border-brand-blue/60 hover:bg-modal-border data-[state=open]:border-brand-blue"
+            className="flex shrink-0 items-center gap-2 rounded-lg border border-white/15 bg-modal-inner-bg px-3 py-1.5 font-utsaha text-sm whitespace-nowrap text-white transition-colors outline-none hover:border-brand-blue/60 hover:bg-modal-border data-[state=open]:border-brand-blue"
           >
             <span className="text-gray-300">Sort:</span>
             <span>{activeSortLabel}</span>
@@ -420,7 +420,7 @@ function RecentTokensFeed({
 
   const toolbar = (
     <div
-      className="flex flex-wrap items-center gap-2 border-b border-white/6 pb-4"
+      className="flex items-center gap-2 overflow-x-auto border-b border-white/6 pb-3 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible sm:pb-4 [&::-webkit-scrollbar]:hidden"
       role="group"
       aria-label="Filter by credential type"
     >
@@ -430,7 +430,7 @@ function RecentTokensFeed({
           type="button"
           aria-pressed={typeFilter === option.value}
           onClick={() => setTypeFilter(option.value)}
-          className={`rounded-lg border px-3 py-1 font-utsaha text-sm transition-colors ${
+          className={`shrink-0 rounded-lg border px-3 py-1 font-utsaha text-xs whitespace-nowrap transition-colors sm:text-sm ${
             typeFilter === option.value
               ? "border-brand-blue bg-brand-blue text-white shadow-sm"
               : "border-white/12 bg-modal-inner-bg text-gray-200 hover:border-white/25 hover:bg-modal-border hover:text-white"
@@ -471,7 +471,7 @@ function RecentTokensFeed({
               type="button"
               disabled={isLoadingMore}
               onClick={() => setLimit((prev) => prev + RECENT_PAGE_SIZE)}
-              className="rounded-xl border border-white/10 bg-white/[0.03] px-6 py-2 font-utsaha text-sm text-white transition-colors hover:bg-white/10 disabled:opacity-50"
+              className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-6 py-2 font-utsaha text-sm text-white transition-colors hover:bg-white/10 disabled:opacity-50 sm:w-auto"
             >
               {isLoadingMore ? "Loading more…" : "Load more"}
             </button>

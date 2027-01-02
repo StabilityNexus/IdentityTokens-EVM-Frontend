@@ -265,18 +265,28 @@ function RecentTokensFeed({
   const { data: attestationCounts } = useMultipleAttestationCounts(ids);
   const { data: tokenOwners } = useMultipleTokenOwners(ids);
 
+  const [isRetrying, setIsRetrying] = useState(false);
+  const handleRetryDetails = async () => {
+    setIsRetrying(true);
+    try {
+      await refetchDetails();
+    } finally {
+      setIsRetrying(false);
+    }
+  };
+
   const identity = useIdentitySystemAddress();
   // Keep the last list and hasMore state that loaded cleanly for the active
   // deployment so "Load more" (and any failed batch read) keeps existing cards,
   // counts, and retry/load-more controls visible until the new list arrives.
   const [lastLoaded, setLastLoaded] = useState<{
     scope: `0x${string}` | undefined;
-    detailsRef: typeof tokenDetails;
+    batchRef: { tokens: RecentTokenRow[]; failedIds: Set<string> } | null;
     tokens: RecentTokenRow[];
     hasMore: boolean;
   }>({
     scope: identity,
-    detailsRef: undefined,
+    batchRef: null,
     tokens: [],
     hasMore: false,
   });
@@ -341,13 +351,13 @@ function RecentTokensFeed({
   if (lastLoaded.scope !== identity) {
     setLastLoaded({
       scope: identity,
-      detailsRef: tokenDetails,
+      batchRef: resolvedBatch,
       tokens: resolvedBatch?.tokens ?? [],
       hasMore: resolvedBatch ? hasMore : false,
     });
   } else if (
     resolvedBatch &&
-    (lastLoaded.detailsRef !== tokenDetails || lastLoaded.hasMore !== hasMore)
+    (lastLoaded.batchRef !== resolvedBatch || lastLoaded.hasMore !== hasMore)
   ) {
     let nextTokens = resolvedBatch.tokens;
     if (resolvedBatch.failedIds.size > 0 && lastLoaded.tokens.length > 0) {
@@ -362,7 +372,7 @@ function RecentTokensFeed({
     }
     setLastLoaded({
       scope: identity,
-      detailsRef: tokenDetails,
+      batchRef: resolvedBatch,
       tokens: nextTokens,
       hasMore,
     });
@@ -372,7 +382,7 @@ function RecentTokensFeed({
   const effectiveHasMore = lastLoaded.hasMore;
   const hasDetailFailure = (resolvedBatch?.failedIds.size ?? 0) > 0;
 
-  const { tokenData, loadedMatchCount, hasMoreResults } = useMemo(() => {
+  const tokenData = useMemo(() => {
     const filtered = allTokens.filter((token) => {
       if (typeFilter === "all") return true;
       if (typeFilter === "profile") return token.isProfile;
@@ -404,14 +414,8 @@ function RecentTokensFeed({
             }
             return Number(b.createdAt - a.createdAt);
           });
-    const sliced = sorted.slice(0, Number(limit));
-
-    return {
-      tokenData: sliced,
-      loadedMatchCount: filtered.length,
-      hasMoreResults: effectiveHasMore || filtered.length > Number(limit),
-    };
-  }, [allTokens, typeFilter, sortBy, limit, effectiveHasMore]);
+    return sorted.slice(0, Number(limit));
+  }, [allTokens, typeFilter, sortBy, limit]);
 
   const isInitialLoading =
     (isIdsLoading || (!!ids && isDetailsLoading)) && allTokens.length === 0;
@@ -432,10 +436,11 @@ function RecentTokensFeed({
         action={
           <button
             type="button"
-            onClick={() => refetchDetails()}
-            className="font-utsaha text-sm text-brand-green hover:underline"
+            disabled={isRetrying}
+            onClick={handleRetryDetails}
+            className="font-utsaha text-sm text-brand-green hover:underline disabled:opacity-50"
           >
-            Retry
+            {isRetrying ? "Retrying…" : "Retry"}
           </button>
         }
       />
@@ -457,17 +462,15 @@ function RecentTokensFeed({
     !!ids &&
     !isDetailsLoading &&
     (isDetailsError || resolvedBatch === null || hasDetailFailure);
-  const showFooter = hasMoreResults || loadMoreFailed;
+  const showFooter = effectiveHasMore || loadMoreFailed;
 
   const activeSortLabel =
     SORT_OPTIONS.find((option) => option.value === sortBy)?.label ?? "Newest";
 
-  const loadedTotal =
-    typeFilter === "all" ? tokenData.length : loadedMatchCount;
-  const countLabel = hasMoreResults
+  const countLabel = effectiveHasMore
     ? isFiltered
       ? `${tokenData.length} of ${allTokens.length} loaded`
-      : `${loadedTotal} loaded`
+      : `${tokenData.length} loaded`
     : isFiltered
       ? `${tokenData.length} of ${allTokens.length}`
       : `${tokenData.length} ${tokenData.length === 1 ? "token" : "tokens"}`;
@@ -544,7 +547,7 @@ function RecentTokensFeed({
       toolbar={toolbar}
       emptyMessage={
         isFiltered
-          ? hasMoreResults
+          ? effectiveHasMore
             ? "No matches in the loaded tokens."
             : "No tokens match this filter."
           : "No live tokens in this batch."
@@ -565,21 +568,23 @@ function RecentTokensFeed({
           <div className="flex justify-center">
             <button
               type="button"
-              disabled={isLoadingMore}
+              disabled={isLoadingMore || isRetrying}
               onClick={() => {
                 if (loadMoreFailed) {
-                  refetchDetails();
+                  void handleRetryDetails();
                 } else {
                   setLimit((prev) => prev + RECENT_PAGE_SIZE);
                 }
               }}
               className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-6 py-2 font-utsaha text-sm text-white transition-colors hover:bg-white/10 disabled:opacity-50 sm:w-auto"
             >
-              {isLoadingMore
-                ? "Loading more…"
-                : loadMoreFailed
-                  ? "Retry loading more"
-                  : "Load more"}
+              {isRetrying
+                ? "Retrying…"
+                : isLoadingMore
+                  ? "Loading more…"
+                  : loadMoreFailed
+                    ? "Retry loading more"
+                    : "Load more"}
             </button>
           </div>
         ) : undefined

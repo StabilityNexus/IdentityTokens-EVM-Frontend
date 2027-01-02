@@ -18,6 +18,7 @@ export function TokenCard({
   type,
   expiresIn,
   attestations = 0,
+  flag,
   onViewAll,
   readOnly = false,
   owner,
@@ -48,13 +49,27 @@ export function TokenCard({
       </div>
 
       {/* --- Type Badge --- */}
-      <div className="flex items-center xl:col-span-3 xl:justify-start">
-        <div className="flex w-fit max-w-full items-center gap-2 rounded-md border border-white/10 bg-white/5 px-3 py-1.5">
+      <div className="flex min-w-0 items-center gap-2 xl:col-span-3 xl:justify-start">
+        <div className="flex w-fit max-w-full min-w-0 items-center gap-2 rounded-md border border-white/10 bg-white/5 px-3 py-1.5">
           <ShieldCheck size={16} className="shrink-0 text-brand-blue" />
-          <span className="truncate font-utsaha text-sm text-gray-300">
+          <span
+            title={formatCredentialType(type)}
+            className="truncate font-utsaha text-sm text-gray-300"
+          >
             {formatCredentialType(type)}
           </span>
         </div>
+        {flag && (
+          <span
+            className={`shrink-0 rounded-md border px-2 py-1 font-utsaha text-xs whitespace-nowrap ${
+              flag.auto
+                ? "border-red-500/30 bg-red-500/10 text-red-400"
+                : "border-amber-500/30 bg-amber-500/10 text-amber-400"
+            }`}
+          >
+            {flag.label}
+          </span>
+        )}
       </div>
 
       {/* --- Expiry --- */}

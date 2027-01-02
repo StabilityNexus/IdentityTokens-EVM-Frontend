@@ -7,13 +7,14 @@ import {
 } from "./useIdentityReads";
 import { SOCIALS_TYPE } from "@/lib/credentialType";
 import { attestationStatus, formatExpiry } from "@/lib/helpers";
+import { tokenFlag } from "@/lib/tokenFlags";
 import { formatTokenId, tokenTypeOf } from "@/lib/tokenId";
 import { TOKEN_TYPE, UITokenData } from "@/lib/types";
 
 /**
  * The `tokens` mapping getter returns a flat tuple rather than a named struct.
- * Only four positions are read here: 2 = tokenName, 3 = tokenType,
- * 6 = validUntil, 7 = createdAt.
+ * Only six positions are read here: 2 = tokenName, 3 = tokenType,
+ * 6 = validUntil, 7 = createdAt, 10 = isFlagged, 11 = flagCount.
  */
 export type TokenTuple = readonly [
   bigint,
@@ -75,6 +76,7 @@ export function useWalletTokenList(tokenIds: readonly bigint[]) {
           type: token ? token[3] || "Unknown" : "…",
           expiresIn: token ? formatExpiry(token[6]) : "…",
           attestations: activeCounts[i],
+          flag: token && tokenFlag(token[10], token[11]),
         };
       })
       .filter((t): t is UITokenData => t !== null);

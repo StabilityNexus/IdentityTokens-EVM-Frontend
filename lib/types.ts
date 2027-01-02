@@ -1,3 +1,4 @@
+import type { TokenFlag } from "./tokenFlags";
 import type {
   AttesterView,
   ProfileLink,
@@ -31,6 +32,7 @@ export interface TokenCardProps {
   type: string;
   expiresIn: string;
   attestations?: number;
+  flag?: TokenFlag | null;
   onViewAll?: () => void;
   /** Hide owner-only actions when showing someone else's token. */
   readOnly?: boolean;
@@ -124,6 +126,7 @@ export interface UITokenData {
   type: string;
   expiresIn: string;
   attestations?: number;
+  flag?: TokenFlag | null;
   owner?: string;
 }
 

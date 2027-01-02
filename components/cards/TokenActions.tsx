@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAccount } from "wagmi";
 import { TokenClaim } from "@/components/attestations/TokenClaim";
 import { AttestModal } from "@/components/forms/AttestModal";
@@ -32,13 +33,18 @@ export function TokenActions({
   );
   const revoke = useRevokeAttestation();
   const flag = useFlagToken();
+  const queryClient = useQueryClient();
   const [isAttestOpen, setIsAttestOpen] = useState(false);
   const [confirming, setConfirming] = useState<"revoke" | "flag" | null>(null);
 
+  // A revoke can auto-flag a token, so both writes refresh the flag and count.
+  const shouldRefresh = revoke.isSuccess || flag.isSuccess;
   useEffect(() => {
-    if (!revoke.isSuccess) return;
-    refetchAttested();
-  }, [revoke.isSuccess, refetchAttested]);
+    if (!shouldRefresh) return;
+    // Single reads (modal, searched token) and batched reads (card lists).
+    queryClient.invalidateQueries({ queryKey: ["readContract"] });
+    queryClient.invalidateQueries({ queryKey: ["readContracts"] });
+  }, [shouldRefresh, queryClient]);
 
   const isOwner =
     !!address && !!owner && address.toLowerCase() === owner.toLowerCase();

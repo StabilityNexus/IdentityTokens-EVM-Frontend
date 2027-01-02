@@ -6,6 +6,7 @@ import { useAttestToken } from "@/hooks/useIdentityWrites";
 import { useIdentityGate } from "@/hooks/useIdentityGate";
 import { useTokenDetail, useTokenOwner } from "@/hooks/useIdentityReads";
 import { AttestModalProps, TxStatus } from "@/lib/types";
+import { tokenFlag } from "@/lib/tokenFlags";
 import { formatTokenId } from "@/lib/tokenId";
 import { NO_EXPIRY_DURATION } from "@/lib/helpers";
 import { TokenClaim } from "@/components/attestations/TokenClaim";
@@ -41,6 +42,7 @@ export function AttestModal({
   const { data: ownerAddress } = useTokenOwner(tokenId);
   // The same cached read TokenClaim shows: no attesting an unseen claim.
   const { data: token } = useTokenDetail(tokenId);
+  const flag = token && tokenFlag(token[10], token[11]);
 
   const attestToken = useAttestToken();
 
@@ -54,6 +56,7 @@ export function AttestModal({
   const durationLabelId = `${titleId}-duration`;
   const customDaysId = `${titleId}-custom-days`;
   const customDaysErrorId = `${titleId}-custom-days-error`;
+  const flagWarningId = `${titleId}-flag-warning`;
 
   // Auto-close on success
   useEffect(() => {
@@ -123,6 +126,26 @@ export function AttestModal({
     >
       <form className="flex flex-col gap-5" onSubmit={handleSubmit}>
         <TokenClaim tokenId={tokenId} />
+
+        {/* Always mounted, so a warning that loads late is announced */}
+        <div
+          id={flagWarningId}
+          role="status"
+          className={
+            flag
+              ? `rounded-lg border p-3 text-center font-utsaha text-sm ${
+                  flag.auto
+                    ? "border-red-500/30 bg-red-500/10 text-red-400"
+                    : "border-amber-500/30 bg-amber-500/10 text-amber-400"
+                }`
+              : "sr-only"
+          }
+        >
+          {flag &&
+            (flag.auto
+              ? "⚠️ This token was flagged automatically because many of its attestations were revoked."
+              : `⚠️ ${token[11]} ${token[11] === 1n ? "person" : "people"} flagged this token as untrustworthy.`)}
+        </div>
 
         {/* Duration presets */}
         <div
@@ -256,6 +279,7 @@ export function AttestModal({
         {/* Submit */}
         <button
           type="submit"
+          aria-describedby={flag ? flagWarningId : undefined}
           disabled={
             isSubmitting ||
             !address ||

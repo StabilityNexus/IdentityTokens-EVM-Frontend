@@ -46,6 +46,7 @@ interface RecentTokenRow {
   validUntil: bigint;
   expiresIn: string;
   attestations: number;
+  hasUnresolvedAttestations: boolean;
   owner: string | undefined;
 }
 
@@ -262,18 +263,14 @@ function RecentTokensFeed({
     isError: isDetailsError,
     refetch: refetchDetails,
   } = useMultipleTokenDetails(ids);
-  const { data: attestationCounts } = useMultipleAttestationCounts(ids);
+  const {
+    data: attestationCounts,
+    isError: isCountsError,
+    refetch: refetchCounts,
+  } = useMultipleAttestationCounts(ids);
   const { data: tokenOwners } = useMultipleTokenOwners(ids);
 
   const [isRetrying, setIsRetrying] = useState(false);
-  const handleRetryDetails = async () => {
-    setIsRetrying(true);
-    try {
-      await refetchDetails();
-    } finally {
-      setIsRetrying(false);
-    }
-  };
 
   const identity = useIdentitySystemAddress();
   // Keep the last list and hasMore state that loaded cleanly for the active
@@ -328,6 +325,7 @@ function RecentTokensFeed({
             ? (ownerResult.result as string)
             : undefined;
         const rawType = token[3] || "Unknown";
+        const countResolved = attestResult?.status === "success";
 
         return {
           tokenId: formatTokenId(id),
@@ -337,10 +335,8 @@ function RecentTokensFeed({
           createdAt: token[7],
           validUntil: token[6],
           expiresIn: formatExpiry(token[6]),
-          attestations:
-            attestResult?.status === "success"
-              ? Number(attestResult.result)
-              : 0,
+          attestations: countResolved ? Number(attestResult.result) : 0,
+          hasUnresolvedAttestations: !countResolved,
           owner,
         };
       });
@@ -359,13 +355,25 @@ function RecentTokensFeed({
     resolvedBatch &&
     (lastLoaded.batchRef !== resolvedBatch || lastLoaded.hasMore !== hasMore)
   ) {
-    let nextTokens = resolvedBatch.tokens;
+    const prevById = new Map(
+      lastLoaded.tokens.map((row) => [row.tokenId, row])
+    );
+    let nextTokens = resolvedBatch.tokens.map((row) => {
+      if (!row.hasUnresolvedAttestations) return row;
+      const prev = prevById.get(row.tokenId);
+      if (!prev || prev.hasUnresolvedAttestations) return row;
+      return {
+        ...row,
+        attestations: prev.attestations,
+        hasUnresolvedAttestations: false,
+      };
+    });
     if (resolvedBatch.failedIds.size > 0 && lastLoaded.tokens.length > 0) {
       const preserved = lastLoaded.tokens.filter((row) =>
         resolvedBatch.failedIds.has(row.tokenId)
       );
       if (preserved.length > 0) {
-        nextTokens = [...resolvedBatch.tokens, ...preserved].sort((a, b) =>
+        nextTokens = [...nextTokens, ...preserved].sort((a, b) =>
           Number(b.createdAt - a.createdAt)
         );
       }
@@ -381,6 +389,24 @@ function RecentTokensFeed({
   const allTokens = lastLoaded.tokens;
   const effectiveHasMore = lastLoaded.hasMore;
   const hasDetailFailure = (resolvedBatch?.failedIds.size ?? 0) > 0;
+  const hasCountFailure =
+    isCountsError ||
+    (!!attestationCounts &&
+      allTokens.some((token) => token.hasUnresolvedAttestations));
+
+  const handleRetryFailed = async () => {
+    setIsRetrying(true);
+    try {
+      await Promise.all([
+        ...(isDetailsError || resolvedBatch === null || hasDetailFailure
+          ? [refetchDetails()]
+          : []),
+        ...(hasCountFailure ? [refetchCounts()] : []),
+      ]);
+    } finally {
+      setIsRetrying(false);
+    }
+  };
 
   const tokenData = useMemo(() => {
     const filtered = allTokens.filter((token) => {
@@ -396,6 +422,9 @@ function RecentTokensFeed({
         ? filtered
         : [...filtered].sort((a, b) => {
             if (sortBy === "most-attested") {
+              if (a.hasUnresolvedAttestations !== b.hasUnresolvedAttestations) {
+                return a.hasUnresolvedAttestations ? 1 : -1;
+              }
               return (
                 b.attestations - a.attestations ||
                 Number(b.createdAt - a.createdAt)
@@ -427,7 +456,7 @@ function RecentTokensFeed({
     !!ids &&
     !isDetailsLoading &&
     allTokens.length === 0 &&
-    (isDetailsError || resolvedBatch === null);
+    (isDetailsError || resolvedBatch === null || hasDetailFailure);
   if (initialReadFailed) {
     return (
       <SearchMessage
@@ -437,7 +466,7 @@ function RecentTokensFeed({
           <button
             type="button"
             disabled={isRetrying}
-            onClick={handleRetryDetails}
+            onClick={handleRetryFailed}
             className="font-utsaha text-sm text-brand-green hover:underline disabled:opacity-50"
           >
             {isRetrying ? "Retrying…" : "Retry"}
@@ -461,7 +490,10 @@ function RecentTokensFeed({
   const loadMoreFailed =
     !!ids &&
     !isDetailsLoading &&
-    (isDetailsError || resolvedBatch === null || hasDetailFailure);
+    (isDetailsError ||
+      resolvedBatch === null ||
+      hasDetailFailure ||
+      hasCountFailure);
   const showFooter = effectiveHasMore || loadMoreFailed;
 
   const activeSortLabel =
@@ -571,7 +603,7 @@ function RecentTokensFeed({
               disabled={isLoadingMore || isRetrying}
               onClick={() => {
                 if (loadMoreFailed) {
-                  void handleRetryDetails();
+                  void handleRetryFailed();
                 } else {
                   setLimit((prev) => prev + RECENT_PAGE_SIZE);
                 }

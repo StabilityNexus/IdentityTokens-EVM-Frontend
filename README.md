@@ -123,7 +123,7 @@ Follow this step-by-step guide to run and develop the frontend locally against a
 
 ### Prerequisites
 
-- **Node.js**: v18.x or higher
+- **Node.js**: 24 or newer (recommended) or 22.x starting at 22.13.0
 - **Package Manager**: `npm`, `pnpm`, or `yarn`
 - **Foundry**: For local blockchain testing (`anvil`, `forge`, `cast`). Install via:
   ```bash

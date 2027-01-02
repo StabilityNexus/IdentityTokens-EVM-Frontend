@@ -91,6 +91,10 @@ Examples:
 
 # 🛠 3️⃣ Project Setup
 
+Use Node.js 24 to match CI. Run `node --version` before installing dependencies to check that your version matches `^22.13.0 || >=24`.
+
+If you use nvm, run `nvm use` from the repository root to select the version in `.nvmrc`. If you don't have it yet, run `nvm install` first.
+
 ## 📦 Install Dependencies
 
 ```bash

@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "license": "GPL-3.0",
+  "engines": {
+    "node": "^22.13.0 || >=24"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",

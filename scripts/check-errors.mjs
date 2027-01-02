@@ -10,7 +10,15 @@ import {
   encodeErrorResult,
 } from "viem";
 import { waitForTransactionReceipt } from "viem/actions";
-import { receiptOutcome, replacedHashOf } from "../lib/receipt.ts";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { createConfig } from "wagmi";
+import { foundry } from "wagmi/chains";
+import { waitForTransactionReceiptQueryOptions } from "wagmi/query";
+import {
+  receiptOutcome,
+  replacedHashOf,
+  revertedRepriceHashOf,
+} from "../lib/receipt.ts";
 import { IDENTITY_SYSTEM_ABI, PROFILE_SYSTEM_ABI } from "../lib/contracts.ts";
 
 // A reverted receipt names only the raw selector; it maps to our message.
@@ -142,7 +150,8 @@ assert.match(
 // What the hook records comes from viem's own onReplaced, run here against a
 // stub RPC: the original send is never mined, and the block holds a
 // replacement from the same sender and nonce. The recorded hash must be the
-// original's (the one the hook compares), and a fee bump records nothing.
+// original's (the one the hook compares): as replaced for a different call,
+// as a reverted fee bump only when the fee bump's receipt reverted.
 {
   const FROM = "0x00000000000000000000000000000000000000aa";
   const TO = "0x00000000000000000000000000000000000000bb";
@@ -166,7 +175,7 @@ assert.match(
     s: "0x1",
     ...fields,
   });
-  const recordedFor = async (replacement) => {
+  const recordedFor = async (replacement, status = "0x1") => {
     const request = async ({ method, params }) => {
       if (method === "eth_chainId") return "0x7a69";
       if (method === "eth_blockNumber") return "0x10";
@@ -181,7 +190,7 @@ assert.match(
           transactionIndex: "0x0",
           from: FROM,
           to: replacement.to ?? TO,
-          status: "0x1",
+          status,
           logs: [],
           logsBloom: `0x${"00".repeat(256)}`,
           cumulativeGasUsed: "0x5208",
@@ -212,22 +221,127 @@ assert.match(
       hash: ORIGINAL,
       retryDelay: () => 1,
       onReplaced: (r) => {
-        recorded = replacedHashOf(r);
+        recorded = [replacedHashOf(r), revertedRepriceHashOf(r)];
       },
     });
     return recorded;
   };
-  assert.equal(
+  assert.deepEqual(
     await recordedFor({ input: "0xabcd" }),
-    ORIGINAL,
+    [ORIGINAL, undefined],
     "different call"
   );
-  assert.equal(
+  assert.deepEqual(
+    await recordedFor({ input: "0xabcd" }, "0x0"),
+    [ORIGINAL, undefined],
+    "different call, reverted"
+  );
+  assert.deepEqual(
     await recordedFor({ to: FROM, input: "0x" }),
-    ORIGINAL,
+    [ORIGINAL, undefined],
     "cancelled"
   );
-  assert.equal(await recordedFor({ gasPrice: "0x2" }), undefined, "fee bump");
+  assert.deepEqual(
+    await recordedFor({ gasPrice: "0x2" }),
+    [undefined, undefined],
+    "fee bump"
+  );
+  assert.deepEqual(
+    await recordedFor({ gasPrice: "0x2" }, "0x0"),
+    [undefined, ORIGINAL],
+    "fee bump, reverted"
+  );
+
+  // The same fee bump, reverted, through wagmi's receipt query and
+  // react-query's browser retry: the query stays pending after the revert, as
+  // its retry waits for the dropped original, and the outcome must still stop
+  // loading.
+  const mined = { blockHash: `0x${"33".repeat(32)}`, blockNumber: "0x10" };
+  const receipt = (hash, status) => ({
+    transactionHash: hash,
+    ...mined,
+    transactionIndex: "0x0",
+    from: FROM,
+    to: TO,
+    status,
+    logs: [],
+    logsBloom: `0x${"00".repeat(256)}`,
+    cumulativeGasUsed: "0x5208",
+    gasUsed: "0x5208",
+    effectiveGasPrice: "0x2",
+    contractAddress: null,
+    type: "0x0",
+  });
+  let originalLookups = 0;
+  // viem checks again on each new block
+  let block = 16;
+  // Set once checked, so the original's wait resolves and polling stops
+  let done = false;
+  const request = async ({ method, params }) => {
+    if (method === "eth_chainId") return "0x7a69";
+    if (method === "eth_blockNumber") return `0x${(block++).toString(16)}`;
+    if (method === "eth_getTransactionByHash") {
+      if (params[0] === REPLACEMENT)
+        return tx(REPLACEMENT, { gasPrice: "0x2", ...mined });
+      if (done) return tx(ORIGINAL, mined);
+      // Seen pending once, then dropped for the fee bump
+      return originalLookups++ === 0 ? tx(ORIGINAL) : null;
+    }
+    if (method === "eth_getTransactionReceipt") {
+      if (params[0] === REPLACEMENT) return receipt(REPLACEMENT, "0x0");
+      return done ? receipt(ORIGINAL, "0x1") : null;
+    }
+    if (method === "eth_getBlockByNumber")
+      return {
+        number: "0x10",
+        hash: mined.blockHash,
+        parentHash: `0x${"44".repeat(32)}`,
+        timestamp: "0x1",
+        transactions: [tx(REPLACEMENT, { gasPrice: "0x2", ...mined })],
+      };
+    if (method === "eth_call") throw new Error("execution reverted");
+    throw new Error(`unexpected ${method}`);
+  };
+  const config = createConfig({
+    chains: [foundry],
+    transports: { [foundry.id]: custom({ request }) },
+    pollingInterval: 5,
+  });
+  // Node turns react-query's retry off; the browser default is 3
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: 3, retryDelay: 1 } },
+  });
+  let revertedHash;
+  const observer = new QueryObserver(
+    queryClient,
+    waitForTransactionReceiptQueryOptions(config, {
+      hash: ORIGINAL,
+      chainId: foundry.id,
+      onReplaced: (r) => {
+        revertedHash = revertedRepriceHashOf(r);
+      },
+    })
+  );
+  const unsubscribe = observer.subscribe(() => {});
+  for (let i = 0; i < 400 && !observer.getCurrentResult().failureReason; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  const query = observer.getCurrentResult();
+  const outcome = receiptOutcome({
+    data: query.data,
+    error: query.error,
+    replaced: false,
+    repricedFailure: revertedHash === ORIGINAL ? query.failureReason : null,
+    isLoading: query.isLoading,
+  });
+  // Before asserting, so a failure can't leave the process polling
+  done = true;
+  unsubscribe();
+  assert.match(query.failureReason?.message ?? "", /reverted/);
+  assert.equal(query.status, "pending");
+  assert.equal(query.isLoading, true);
+  assert.equal(outcome.isLoading, false, "the reverted fee bump stops loading");
+  assert.equal(outcome.error, query.failureReason);
 }
 
 // Every contract error decodes to a message, not viem's "unknown reason":

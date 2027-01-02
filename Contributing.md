@@ -91,7 +91,9 @@ Examples:
 
 # 🛠 3️⃣ Project Setup
 
-We recommend Node.js 24 or newer. Before installing dependencies, run `node --version` and check that it matches the range in `package.json` (`^20.19.0 || ^22.13.0 || >=24`). Node.js 18 cannot start Next.js or run the check scripts.
+Use Node.js 24 to match CI. Run `node --version` before installing dependencies to check that your version matches `^22.13.0 || >=24`.
+
+If you use nvm, run `nvm use` from the repository root to select the version in `.nvmrc`. If you don't have it yet, run `nvm install` first.
 
 ## 📦 Install Dependencies
 

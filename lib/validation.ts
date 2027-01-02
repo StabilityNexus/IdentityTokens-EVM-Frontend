@@ -166,6 +166,25 @@ export function validateUsername(value: string): FieldResult {
   return OK;
 }
 
+/**
+ * Availability of a valid username from the on-chain `usernameTaken` read.
+ * A failed read with no answer isn't "Available.": the name may be taken.
+ */
+export function usernameAvailability(read: {
+  isTaken: boolean | undefined;
+  isLoading: boolean;
+  isError: boolean;
+}): FieldResult {
+  if (read.isLoading) {
+    return { status: "checking", message: "Checking availability…" };
+  }
+  if (read.isTaken) return invalid("That username is already taken.");
+  if (read.isTaken === undefined && read.isError) {
+    return warn("Couldn't check availability. Try again in a moment.");
+  }
+  return { status: "valid", message: "Available." };
+}
+
 export function validateEmail(value: string): FieldResult {
   const trimmed = value.trim();
   if (!trimmed) return IDLE;

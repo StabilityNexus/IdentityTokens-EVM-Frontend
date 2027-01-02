@@ -10,9 +10,13 @@ export function TokenList({
   tokens,
   className = "",
   title,
+  headerRight,
+  toolbar,
   onViewAll,
   readOnly = false,
   emptyMessage = "No tokens found.",
+  emptyAction,
+  footer,
 }: TokenListProps) {
   const cardVariant = getCardVariant(variant);
   const heading = title ?? getSectionTitle(variant);
@@ -21,16 +25,22 @@ export function TokenList({
     <div
       className={`w-full overflow-hidden rounded-2xl border border-card-border bg-card-bg p-4 sm:p-6 ${className}`}
     >
-      {/* Section Title */}
-      <h2 className="mb-5 font-utsaha text-xl text-white md:mb-6 md:text-2xl">
-        {heading}
-      </h2>
+      {/* Section Header */}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 md:mb-6">
+        <h2 className="font-utsaha text-xl text-white md:text-2xl">
+          {heading}
+        </h2>
+        {headerRight}
+      </div>
+
+      {toolbar && <div className="mb-5">{toolbar}</div>}
 
       {/* Token Cards */}
       <div className="flex flex-col gap-3">
         {tokens.length === 0 ? (
-          <div className="flex items-center justify-center py-12 font-utsaha text-lg text-gray-500">
-            {emptyMessage}
+          <div className="flex flex-col items-center justify-center gap-3 py-12 text-center font-utsaha text-lg text-gray-500">
+            <span>{emptyMessage}</span>
+            {emptyAction}
           </div>
         ) : (
           tokens.map((token) => (
@@ -49,6 +59,8 @@ export function TokenList({
           ))
         )}
       </div>
+
+      {footer && <div className="mt-5">{footer}</div>}
     </div>
   );
 }

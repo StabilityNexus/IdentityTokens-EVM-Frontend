@@ -142,9 +142,13 @@ export interface TokenListProps {
   tokens: UITokenData[];
   className?: string;
   title?: string;
+  headerRight?: React.ReactNode;
+  toolbar?: React.ReactNode;
   onViewAll?: (tokenId: string) => void;
   readOnly?: boolean;
   emptyMessage?: string;
+  emptyAction?: React.ReactNode;
+  footer?: React.ReactNode;
 }
 
 export interface MetricItemProps {

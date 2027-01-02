@@ -3,11 +3,20 @@
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { ChevronDown } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { TokenList } from "@/components/dashboard/TokenList";
 import { AttestersModal } from "@/components/attestations/AttestersModal";
 import { useIdentityGate } from "@/hooks/useIdentityGate";
 import type { TokenTuple } from "@/hooks/useWalletTokenList";
 import {
+  RECENT_PAGE_SIZE,
   useTokenDetail,
   useActiveAttestationCount,
   useTokenOwner,
@@ -19,12 +28,54 @@ import {
   useResolveUsername,
   useRootIdentityView,
 } from "@/hooks/useIdentityReads";
+import { useIdentitySystemAddress } from "@/hooks/useSystemAddresses";
+import { CREDENTIAL_TYPE_OPTIONS } from "@/lib/credentialType";
 import { formatExpiry, truncateAddress } from "@/lib/helpers";
 import { formatTokenId, parseTokenId, tokenTypeOf } from "@/lib/tokenId";
 import { TOKEN_TYPE } from "@/lib/types";
 import { validateUsername } from "@/lib/validation";
 
-function SearchMessage({ title, hint }: { title: string; hint?: string }) {
+type SortOption = "newest" | "most-attested" | "expiring-soon";
+
+interface RecentTokenRow {
+  tokenId: string;
+  name: string;
+  type: string;
+  isProfile: boolean;
+  createdAt: bigint;
+  validUntil: bigint;
+  expiresIn: string;
+  attestations: number;
+  hasUnresolvedAttestations: boolean;
+  owner: string | undefined;
+}
+
+const PRESET_TYPE_VALUES = new Set<string>(
+  CREDENTIAL_TYPE_OPTIONS.map((option) => option.value)
+);
+
+const FILTER_OPTIONS: { value: string; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "profile", label: "Profile" },
+  ...CREDENTIAL_TYPE_OPTIONS,
+  { value: "custom", label: "Custom" },
+];
+
+const SORT_OPTIONS: { value: SortOption; label: string }[] = [
+  { value: "newest", label: "Newest" },
+  { value: "most-attested", label: "Most Attested" },
+  { value: "expiring-soon", label: "Expiring Soon" },
+];
+
+function SearchMessage({
+  title,
+  hint,
+  action,
+}: {
+  title: string;
+  hint?: string;
+  action?: React.ReactNode;
+}) {
   return (
     <div className="flex items-center justify-center rounded-2xl border border-card-border bg-card-bg py-16">
       <div className="px-4 text-center">
@@ -32,6 +83,7 @@ function SearchMessage({ title, hint }: { title: string; hint?: string }) {
         {hint && (
           <p className="mt-2 font-utsaha text-sm text-gray-500">{hint}</p>
         )}
+        {action && <div className="mt-4">{action}</div>}
       </div>
     </div>
   );
@@ -194,21 +246,66 @@ function RecentTokensFeed({
 }: {
   onViewAttesters: (tokenId: bigint, tokenName: string) => void;
 }) {
-  const { data: recentIds, isLoading: isIdsLoading } = useRecentTokens();
+  const [limit, setLimit] = useState<bigint>(RECENT_PAGE_SIZE);
+  const [typeFilter, setTypeFilter] = useState<string>("all");
+  const [sortBy, setSortBy] = useState<SortOption>("newest");
+
+  const {
+    data: recentIds,
+    isLoading: isIdsLoading,
+    hasMore,
+  } = useRecentTokens(limit);
   const ids = recentIds.length > 0 ? recentIds : undefined;
 
-  const { data: tokenDetails, isLoading: isDetailsLoading } =
-    useMultipleTokenDetails(ids);
-  const { data: attestationCounts } = useMultipleAttestationCounts(ids);
+  const {
+    data: tokenDetails,
+    isLoading: isDetailsLoading,
+    isError: isDetailsError,
+    refetch: refetchDetails,
+  } = useMultipleTokenDetails(ids);
+  const {
+    data: attestationCounts,
+    isError: isCountsError,
+    refetch: refetchCounts,
+  } = useMultipleAttestationCounts(ids);
   const { data: tokenOwners } = useMultipleTokenOwners(ids);
 
-  // Newest 20 across tokens and profiles; burned ids read back zeroed and drop out
-  const tokenData = useMemo(() => {
-    if (!ids || !tokenDetails) return [];
+  const [isRetrying, setIsRetrying] = useState(false);
 
-    return ids
+  const identity = useIdentitySystemAddress();
+  // Keep the last list and hasMore state that loaded cleanly for the active
+  // deployment so "Load more" (and any failed batch read) keeps existing cards,
+  // counts, and retry/load-more controls visible until the new list arrives.
+  const [lastLoaded, setLastLoaded] = useState<{
+    scope: `0x${string}` | undefined;
+    batchRef: { tokens: RecentTokenRow[]; failedIds: Set<string> } | null;
+    tokens: RecentTokenRow[];
+    hasMore: boolean;
+  }>({
+    scope: identity,
+    batchRef: null,
+    tokens: [],
+    hasMore: false,
+  });
+
+  // Burned ids read back zeroed and drop out; keep all loaded live tokens
+  // newest-first so type filters and sorting run before the `limit` cut.
+  const resolvedBatch = useMemo<{
+    tokens: RecentTokenRow[];
+    failedIds: Set<string>;
+  } | null>(() => {
+    if (!ids || !tokenDetails) return null;
+    if (!tokenDetails.some((detail) => detail.status === "success")) {
+      return null;
+    }
+
+    const failedIds = new Set<string>();
+    const tokens = ids
       .map((id, i) => {
         const detail = tokenDetails[i];
+        if (detail?.status === "failure") {
+          failedIds.add(formatTokenId(id));
+        }
         const token =
           detail?.status === "success"
             ? (detail.result as TokenTuple)
@@ -220,7 +317,6 @@ function RecentTokensFeed({
           !!row.token && row.token[7] > 0n
       )
       .sort((a, b) => Number(b.token[7] - a.token[7]))
-      .slice(0, 20)
       .map(({ id, i, token }) => {
         const attestResult = attestationCounts?.[i];
         const ownerResult = tokenOwners?.[i];
@@ -228,26 +324,159 @@ function RecentTokensFeed({
           ownerResult?.status === "success"
             ? (ownerResult.result as string)
             : undefined;
+        const rawType = token[3] || "Unknown";
+        const countResolved = attestResult?.status === "success";
 
         return {
           tokenId: formatTokenId(id),
           name: token[2] || "Unnamed",
-          type: token[3] || "Unknown",
+          type: rawType,
+          isProfile: tokenTypeOf(id) === TOKEN_TYPE.PROFILE,
+          createdAt: token[7],
+          validUntil: token[6],
           expiresIn: formatExpiry(token[6]),
-          attestations:
-            attestResult?.status === "success"
-              ? Number(attestResult.result)
-              : 0,
+          attestations: countResolved ? Number(attestResult.result) : 0,
+          hasUnresolvedAttestations: !countResolved,
           owner,
         };
       });
+
+    return { tokens, failedIds };
   }, [ids, tokenDetails, attestationCounts, tokenOwners]);
 
-  if (isIdsLoading || (ids && isDetailsLoading)) {
+  if (lastLoaded.scope !== identity) {
+    setLastLoaded({
+      scope: identity,
+      batchRef: resolvedBatch,
+      tokens: resolvedBatch?.tokens ?? [],
+      hasMore: resolvedBatch ? hasMore : false,
+    });
+  } else if (
+    resolvedBatch &&
+    (lastLoaded.batchRef !== resolvedBatch || lastLoaded.hasMore !== hasMore)
+  ) {
+    const prevById = new Map(
+      lastLoaded.tokens.map((row) => [row.tokenId, row])
+    );
+    let nextTokens = resolvedBatch.tokens.map((row) => {
+      if (!row.hasUnresolvedAttestations) return row;
+      const prev = prevById.get(row.tokenId);
+      if (!prev || prev.hasUnresolvedAttestations) return row;
+      return {
+        ...row,
+        attestations: prev.attestations,
+        hasUnresolvedAttestations: false,
+      };
+    });
+    if (resolvedBatch.failedIds.size > 0 && lastLoaded.tokens.length > 0) {
+      const preserved = lastLoaded.tokens.filter((row) =>
+        resolvedBatch.failedIds.has(row.tokenId)
+      );
+      if (preserved.length > 0) {
+        nextTokens = [...nextTokens, ...preserved].sort((a, b) =>
+          Number(b.createdAt - a.createdAt)
+        );
+      }
+    }
+    setLastLoaded({
+      scope: identity,
+      batchRef: resolvedBatch,
+      tokens: nextTokens,
+      hasMore,
+    });
+  }
+
+  const allTokens = lastLoaded.tokens;
+  const effectiveHasMore = lastLoaded.hasMore;
+  const hasDetailFailure = (resolvedBatch?.failedIds.size ?? 0) > 0;
+  const hasCountFailure =
+    isCountsError ||
+    (!!attestationCounts &&
+      allTokens.some((token) => token.hasUnresolvedAttestations));
+
+  const handleRetryFailed = async () => {
+    setIsRetrying(true);
+    try {
+      await Promise.all([
+        ...(isDetailsError || resolvedBatch === null || hasDetailFailure
+          ? [refetchDetails()]
+          : []),
+        ...(hasCountFailure ? [refetchCounts()] : []),
+      ]);
+    } finally {
+      setIsRetrying(false);
+    }
+  };
+
+  const tokenData = useMemo(() => {
+    const filtered = allTokens.filter((token) => {
+      if (typeFilter === "all") return true;
+      if (typeFilter === "profile") return token.isProfile;
+      if (typeFilter === "custom") {
+        return !token.isProfile && !PRESET_TYPE_VALUES.has(token.type);
+      }
+      return !token.isProfile && token.type === typeFilter;
+    });
+    const sorted =
+      sortBy === "newest"
+        ? filtered
+        : [...filtered].sort((a, b) => {
+            if (sortBy === "most-attested") {
+              if (a.hasUnresolvedAttestations !== b.hasUnresolvedAttestations) {
+                return a.hasUnresolvedAttestations ? 1 : -1;
+              }
+              return (
+                b.attestations - a.attestations ||
+                Number(b.createdAt - a.createdAt)
+              );
+            }
+            const bucketOf = (expiresIn: string) =>
+              expiresIn === "Never" ? 2 : expiresIn === "Expired" ? 1 : 0;
+            const aBucket = bucketOf(a.expiresIn);
+            const bBucket = bucketOf(b.expiresIn);
+            if (aBucket !== bBucket) return aBucket - bBucket;
+            if (aBucket === 0 && a.validUntil !== b.validUntil) {
+              return Number(a.validUntil - b.validUntil);
+            }
+            if (aBucket === 1 && a.validUntil !== b.validUntil) {
+              return Number(b.validUntil - a.validUntil);
+            }
+            return Number(b.createdAt - a.createdAt);
+          });
+    return sorted.slice(0, Number(limit));
+  }, [allTokens, typeFilter, sortBy, limit]);
+
+  const isInitialLoading =
+    (isIdsLoading || (!!ids && isDetailsLoading)) && allTokens.length === 0;
+  if (isInitialLoading) {
     return <SearchLoading label="Loading recent tokens…" />;
   }
 
-  if (tokenData.length === 0) {
+  const initialReadFailed =
+    !!ids &&
+    !isDetailsLoading &&
+    allTokens.length === 0 &&
+    (isDetailsError || resolvedBatch === null || hasDetailFailure);
+  if (initialReadFailed) {
+    return (
+      <SearchMessage
+        title="Couldn’t load recent tokens"
+        hint="Check your connection or network and try again."
+        action={
+          <button
+            type="button"
+            disabled={isRetrying}
+            onClick={handleRetryFailed}
+            className="font-utsaha text-sm text-brand-green hover:underline disabled:opacity-50"
+          >
+            {isRetrying ? "Retrying…" : "Retry"}
+          </button>
+        }
+      />
+    );
+  }
+
+  if (allTokens.length === 0 && !effectiveHasMore) {
     return (
       <SearchMessage
         title="No recent tokens found"
@@ -256,10 +485,142 @@ function RecentTokensFeed({
     );
   }
 
+  const isFiltered = typeFilter !== "all";
+  const isLoadingMore = !!ids && isDetailsLoading;
+  const loadMoreFailed =
+    !!ids &&
+    !isDetailsLoading &&
+    (isDetailsError ||
+      resolvedBatch === null ||
+      hasDetailFailure ||
+      hasCountFailure);
+  const showFooter = effectiveHasMore || loadMoreFailed;
+
+  const activeSortLabel =
+    SORT_OPTIONS.find((option) => option.value === sortBy)?.label ?? "Newest";
+
+  const countLabel = effectiveHasMore
+    ? isFiltered
+      ? `${tokenData.length} of ${allTokens.length} loaded`
+      : `${tokenData.length} loaded`
+    : isFiltered
+      ? `${tokenData.length} of ${allTokens.length}`
+      : `${tokenData.length} ${tokenData.length === 1 ? "token" : "tokens"}`;
+
+  const headerRight = (
+    <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end sm:gap-3">
+      <span className="shrink-0 rounded-full border border-brand-green/30 bg-brand-green/10 px-3 py-1 font-utsaha text-xs font-medium whitespace-nowrap text-brand-green">
+        {countLabel}
+      </span>
+
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            className="flex shrink-0 items-center gap-2 rounded-lg border border-white/15 bg-modal-inner-bg px-3 py-1.5 font-utsaha text-sm whitespace-nowrap text-white transition-colors hover:border-brand-blue/60 hover:bg-modal-border data-[state=open]:border-brand-blue"
+          >
+            <span className="text-gray-300">Sort:</span>
+            <span>{activeSortLabel}</span>
+            <ChevronDown size={15} className="text-gray-300" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="w-44 rounded-xl border border-white/10 bg-[#18191d] p-1.5 font-utsaha text-white shadow-2xl"
+        >
+          <DropdownMenuRadioGroup
+            value={sortBy}
+            onValueChange={(value) => setSortBy(value as SortOption)}
+          >
+            {SORT_OPTIONS.map((option) => (
+              <DropdownMenuRadioItem
+                key={option.value}
+                value={option.value}
+                className="cursor-pointer rounded-lg py-2 pr-2.5 pl-8 text-sm text-gray-200 transition-colors hover:bg-white/10 hover:text-white focus:bg-white/10 focus:text-white data-[state=checked]:text-brand-green"
+              >
+                {option.label}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+
+  const toolbar = (
+    <div
+      className="flex items-center gap-2 overflow-x-auto border-b border-white/6 pb-3 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible sm:pb-4 [&::-webkit-scrollbar]:hidden"
+      role="group"
+      aria-label="Filter by credential type"
+    >
+      {FILTER_OPTIONS.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={typeFilter === option.value}
+          onClick={() => setTypeFilter(option.value)}
+          className={`shrink-0 rounded-lg border px-3 py-1 font-utsaha text-xs whitespace-nowrap transition-colors sm:text-sm ${
+            typeFilter === option.value
+              ? "border-brand-blue bg-brand-blue text-white shadow-sm"
+              : "border-white/12 bg-modal-inner-bg text-gray-200 hover:border-white/25 hover:bg-modal-border hover:text-white"
+          }`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <TokenList
       variant="discover"
       tokens={tokenData}
+      headerRight={headerRight}
+      toolbar={toolbar}
+      emptyMessage={
+        isFiltered
+          ? effectiveHasMore
+            ? "No matches in the loaded tokens."
+            : "No tokens match this filter."
+          : "No live tokens in this batch."
+      }
+      emptyAction={
+        isFiltered ? (
+          <button
+            type="button"
+            onClick={() => setTypeFilter("all")}
+            className="rounded-xl border border-white/10 px-4 py-1.5 font-utsaha text-sm text-white transition-colors hover:bg-white/5"
+          >
+            Reset filters
+          </button>
+        ) : undefined
+      }
+      footer={
+        showFooter ? (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              disabled={isLoadingMore || isRetrying}
+              onClick={() => {
+                if (loadMoreFailed) {
+                  void handleRetryFailed();
+                } else {
+                  setLimit((prev) => prev + RECENT_PAGE_SIZE);
+                }
+              }}
+              className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-6 py-2 font-utsaha text-sm text-white transition-colors hover:bg-white/10 disabled:opacity-50 sm:w-auto"
+            >
+              {isRetrying
+                ? "Retrying…"
+                : isLoadingMore
+                  ? "Loading more…"
+                  : loadMoreFailed
+                    ? "Retry loading more"
+                    : "Load more"}
+            </button>
+          </div>
+        ) : undefined
+      }
       onViewAll={(id) => {
         const token = tokenData.find((t) => t.tokenId === id);
         onViewAttesters(parseTokenId(id)!, token?.name || "");

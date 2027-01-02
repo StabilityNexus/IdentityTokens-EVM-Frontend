@@ -29,6 +29,7 @@ import {
 } from "@/lib/profileData";
 import {
   FieldResult,
+  usernameAvailability,
   validateDiscord,
   validateEmail,
   validateEns,
@@ -64,10 +65,13 @@ export function CreateProfileModal({
     useIdentityGate();
 
   // Editing keeps the existing username, which would read as "taken".
-  const { data: isUsernameTaken, isLoading: isCheckingUsername } =
-    useUsernameTaken(
-      !isEdit && formData.username.length >= 3 ? formData.username : undefined
-    );
+  const {
+    data: isUsernameTaken,
+    isLoading: isCheckingUsername,
+    isError: usernameCheckFailed,
+  } = useUsernameTaken(
+    !isEdit && formData.username.length >= 3 ? formData.username : undefined
+  );
 
   const createProfile = useCreateProfile();
   const updateProfile = useUpdateProfile();
@@ -88,14 +92,18 @@ export function CreateProfileModal({
     if (isEdit) return { status: "idle" };
     const local = validateUsername(formData.username);
     if (local.status !== "valid") return local;
-    if (isCheckingUsername) {
-      return { status: "checking", message: "Checking availability…" };
-    }
-    if (isUsernameTaken) {
-      return { status: "invalid", message: "That username is already taken." };
-    }
-    return { status: "valid", message: "Available." };
-  }, [isEdit, formData.username, isCheckingUsername, isUsernameTaken]);
+    return usernameAvailability({
+      isTaken: isUsernameTaken,
+      isLoading: isCheckingUsername,
+      isError: usernameCheckFailed,
+    });
+  }, [
+    isEdit,
+    formData.username,
+    isCheckingUsername,
+    isUsernameTaken,
+    usernameCheckFailed,
+  ]);
 
   const results = useMemo(
     () => ({

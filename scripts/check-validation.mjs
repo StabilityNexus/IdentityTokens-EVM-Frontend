@@ -1,6 +1,7 @@
 // Self-check for lib/validation.ts — run with `npm run check:validation`.
 import assert from "node:assert/strict";
 import {
+  usernameAvailability,
   validateDiscord,
   validateEns,
   validateGithub,
@@ -41,6 +42,19 @@ for (const [validate, link] of [
   assert.equal(status, "invalid", link);
   assert.equal(suggestion, "alice", link);
   assert.equal(validate(suggestion).status, "valid", link);
+}
+
+// The on-chain username check: a failed read with no answer doesn't say
+// "Available.", and a failed refetch keeps the last answer.
+{
+  const read = (isTaken, isLoading, isError) =>
+    usernameAvailability({ isTaken, isLoading, isError }).status;
+  assert.equal(read(undefined, true, false), "checking");
+  assert.equal(read(true, false, false), "invalid");
+  assert.equal(read(false, false, false), "valid");
+  assert.equal(read(undefined, false, true), "warning", "failed read");
+  assert.equal(read(false, false, true), "valid", "failed refetch");
+  assert.equal(read(true, false, true), "invalid", "failed refetch");
 }
 
 console.log("validation: all checks passed");
